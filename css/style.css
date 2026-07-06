@@ -15,6 +15,39 @@
     --green: #00ff88;
     --yellow: #ffcc00;
     --red: #ff4444;
+    --theme-canvas-filter: none;
+    --theme-ui-filter: none;
+}
+
+body[data-game-theme='default-theme'] {
+    --theme-canvas-filter: none;
+    --theme-ui-filter: none;
+}
+
+body[data-game-theme='cvi-black-white'] {
+    --accent: #ffffff;
+    --accent2: #ffffff;
+    --bg: #000000;
+    --panel: rgba(0, 0, 0, 0.92);
+    --text: #ffffff;
+    --green: #ffffff;
+    --yellow: #ffffff;
+    --red: #ffffff;
+    --theme-canvas-filter: url('#cviBlackWhiteFilter') contrast(1.6) brightness(1.2);
+    --theme-ui-filter: grayscale(1) contrast(1.45) brightness(1.2);
+}
+
+body[data-game-theme='cvi-blue-green'] {
+    --accent: #b6ff00;
+    --accent2: #2d9fff;
+    --bg: #001022;
+    --panel: rgba(0, 20, 42, 0.92);
+    --text: #b6ff00;
+    --green: #b6ff00;
+    --yellow: #b6ff00;
+    --red: #2d9fff;
+    --theme-canvas-filter: url('#cviBlueGreenFilter') contrast(1.45) brightness(1.2);
+    --theme-ui-filter: url('#cviBlueGreenFilter') contrast(1.35) brightness(1.08);
 }
 
 html, body {
@@ -34,6 +67,8 @@ html, body {
     height: 100vh;
     display: block;
     cursor: none;
+    filter: var(--theme-canvas-filter);
+    transition: filter 90ms linear;
 }
 
 #webcamVideo {
@@ -450,6 +485,22 @@ html, body {
     background: #000;
 }
 
+#cameraPreview,
+#settingsCameraOverlay {
+    filter: var(--theme-canvas-filter);
+    transition: filter 90ms linear;
+}
+
+#hud,
+#healthBar,
+#keyboardHint,
+#menuGazeReticle,
+#aiAssistantPanel,
+.overlay-content {
+    filter: var(--theme-ui-filter);
+    transition: filter 90ms linear;
+}
+
 /* ── Health / Lives bar ───────────────────── */
 #healthBar {
     position: fixed;
@@ -509,7 +560,18 @@ html, body {
     border-radius: 4px;
 }
 
+#sessionReviewStats .stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
 #finalStats .stat-row:nth-child(odd) {
+    background: rgba(255,255,255,0.04);
+}
+
+#sessionReviewStats .stat-row:nth-child(odd) {
     background: rgba(255,255,255,0.04);
 }
 
@@ -517,9 +579,67 @@ html, body {
     color: rgba(255,255,255,0.55);
 }
 
+#sessionReviewStats .stat-label {
+    color: rgba(255,255,255,0.55);
+}
+
 #finalStats .stat-val {
     font-weight: 700;
     color: var(--accent);
+}
+
+#sessionReviewStats .stat-val {
+    font-weight: 700;
+    color: var(--accent);
+}
+
+#sessionReviewStats {
+    margin-bottom: 0.8rem;
+    font-size: 0.95rem;
+    color: rgba(255, 255, 255, 0.82);
+}
+
+.session-review-content {
+    width: min(1120px, 96vw);
+    max-width: min(1120px, 96vw);
+    max-height: 94vh;
+    padding: 1.2rem 1.4rem;
+}
+
+.session-review-content h2 {
+    margin-bottom: 0.45rem;
+    color: var(--accent);
+}
+
+.session-review-viewport {
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(0, 0, 0, 0.65);
+    overflow: hidden;
+}
+
+#sessionReviewCanvas {
+    display: block;
+    width: 100%;
+    max-height: 58vh;
+    height: auto;
+    background: #000;
+}
+
+.session-review-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.8rem 1.25rem;
+    margin: 0.8rem 0 1rem;
+    font-size: 0.86rem;
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.session-review-controls input[type='range'] {
+    width: min(280px, 50vw);
+    margin-top: 0;
 }
 
 .gameover-buttons {
@@ -812,6 +932,7 @@ html, body {
 #menuScreen,
 #settingsScreen,
 #gameoverScreen,
+#sessionReviewScreen,
 #pauseScreen,
 #hud,
 #cameraPreview,

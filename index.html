@@ -13,6 +13,28 @@
 <!-- ── Game canvas (full screen) ───────────────────────── -->
 <canvas id="gameCanvas"></canvas>
 
+<!-- ── CVI Theme Filters (SVG) ─────────────────────────── -->
+<svg width="0" height="0" style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true" focusable="false">
+    <defs>
+        <filter id="cviBlackWhiteFilter" color-interpolation-filters="sRGB">
+            <feColorMatrix type="saturate" values="0" />
+            <feComponentTransfer>
+                <feFuncR type="discrete" tableValues="0 1" />
+                <feFuncG type="discrete" tableValues="0 1" />
+                <feFuncB type="discrete" tableValues="0 1" />
+            </feComponentTransfer>
+        </filter>
+        <filter id="cviBlueGreenFilter" color-interpolation-filters="sRGB">
+            <feColorMatrix type="saturate" values="0" />
+            <feComponentTransfer>
+                <feFuncR type="table" tableValues="0 0.71" />
+                <feFuncG type="table" tableValues="0.30 1" />
+                <feFuncB type="table" tableValues="1 0" />
+            </feComponentTransfer>
+        </filter>
+    </defs>
+</svg>
+
 <!-- Webcam feed (hidden — only used by MediaPipe) -->
 <video id="webcamVideo" autoplay playsinline muted></video>
 
@@ -178,6 +200,15 @@
                     </select>
                     <p class="settings-hint">Changes target appearance. Cute animal emojis or stars are highly engaging for younger children and encourage gaze tracking.</p>
                 </div>
+                <div class="settings-group">
+                    <label for="gameThemeSelect">Visual Contrast Theme</label>
+                    <select id="gameThemeSelect">
+                        <option value="default-theme">Default Full Color</option>
+                        <option value="cvi-black-white">High Contrast Black & White</option>
+                        <option value="cvi-blue-green">High Contrast Blue & Lime Green</option>
+                    </select>
+                    <p class="settings-hint">Switches global game palette for CVI accessibility. Can also be toggled externally via window.toggleGameTheme(themeId).</p>
+                </div>
                 <div class="settings-group settings-toggles">
                     <label for="invertXCheckbox"><input type="checkbox" id="invertXCheckbox"> Invert left / right</label>
                     <label for="invertYCheckbox"><input type="checkbox" id="invertYCheckbox"> Invert up / down</label>
@@ -292,6 +323,28 @@
         <div class="gameover-buttons">
             <button id="playAgainBtn">▶ Play Again</button>
             <button id="menuBtn">☰ Menu</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Session Review screen ───────────────────────────── -->
+<div id="sessionReviewScreen" class="overlay">
+    <div class="overlay-content session-review-content">
+        <h2>Session Review</h2>
+        <div id="sessionReviewStats"></div>
+        <div class="session-review-viewport">
+            <canvas id="sessionReviewCanvas" width="1280" height="720"></canvas>
+        </div>
+        <div class="session-review-controls">
+            <label><input type="checkbox" id="sessionHeatmapToggle" checked> Show Heatmap Overlay</label>
+            <label for="sessionHeatmapOpacity">Heatmap Opacity: <span id="sessionHeatmapOpacityLabel">65%</span></label>
+            <input type="range" id="sessionHeatmapOpacity" min="10" max="100" step="5" value="65">
+            <button id="sessionExportHeatmapBtn" class="secondary-btn" type="button">⬇ Export Heatmap PNG</button>
+            <button id="sessionExportHeatmapCsvBtn" class="secondary-btn" type="button">⬇ Export Heatmap CSV</button>
+        </div>
+        <div class="gameover-buttons">
+            <button id="sessionPlayAgainBtn">▶ Play Again</button>
+            <button id="sessionMenuBtn">☰ Menu</button>
         </div>
     </div>
 </div>

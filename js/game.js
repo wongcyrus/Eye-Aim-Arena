@@ -24,6 +24,7 @@ const STATES = Object.freeze({
     PLAYING:     'playing',
     PAUSED:      'paused',
     GAMEOVER:    'gameover',
+    SESSION_REVIEW: 'session_review',
 });
 
 const MODE = Object.freeze({
@@ -49,6 +50,8 @@ const LS_SCORES = 'eyeAimArena_scores';
 const LS_SETTINGS = 'eyeAimArena_settings';
 const MAX_SCORES = 10;
 const LEADERBOARD_DISPLAY_COUNT = 8;
+const THEME_IDS = ['default-theme', 'cvi-black-white', 'cvi-blue-green'];
+const EYE_SAMPLE_INTERVAL_MS = 33;
 
 // Target lifetime tuning
 const TARGET_LIFETIME_MIN_MS       = 2000;
@@ -645,12 +648,15 @@ class Game {
         this.isSettingsOpen = false;
 
         this.menuGazeReticle = document.getElementById('menuGazeReticle');
+        this.sessionReviewCanvas = document.getElementById('sessionReviewCanvas');
+        this.sessionReviewCtx = this.sessionReviewCanvas ? this.sessionReviewCanvas.getContext('2d') : null;
 
         // Core systems
         this.tracker  = new EyeTracker();
         this.calibration = new CalibrationSystem(this.canvas, this.tracker);
         this.audio    = new GameAudio();
         this.settings = this._loadSettings();
+        this._applyTheme(this.settings.gameTheme || 'default-theme', false);
         this._updateGazeAlpha();
         this.availableCameras = [];
         this.currentCameraDeviceId = this.settings.cameraDeviceId || '';
@@ -694,6 +700,14 @@ class Game {
         this.lastSpawnTime = 0;
         this.spawnInterval = 2500;  // ms
 
+        // Eye-tracking session data (for heatmap review)
+        this._eyeTrackingSamples = [];
+        this._eyeTrackingSampleCursor = 0;
+        this._maxEyeTrackingSamples = 18_000;
+        this._sessionSnapshot = null;
+        this._sessionHeatmapVisible = true;
+        this._sessionHeatmapOpacity = 0.65;
+
         // Reticle visual state
         this._reticlePulse = 0;
         this._lastShotTime = -9999;
@@ -702,6 +716,15 @@ class Game {
         // Bind event handlers
         this._onKeyDown = this._onKeyDown.bind(this);
         this._onResize  = this._onResize.bind(this);
+        this._onPointerMove = this._onPointerMove.bind(this);
+        this._onExternalEyeTrackingPoint = this._onExternalEyeTrackingPoint.bind(this);
+        this._toggleThemeFromEvent = this._toggleThemeFromEvent.bind(this);
+        window.addEventListener('pointermove', this._onPointerMove, { passive: true });
+        window.addEventListener('eye-tracking-point', this._onExternalEyeTrackingPoint);
+        window.addEventListener('game-theme-toggle', this._toggleThemeFromEvent);
+        window.toggleGameTheme = (themeId) => this._applyTheme(themeId);
+        window.GAME_THEME_IDS = [...THEME_IDS];
+        window.pushEyeTrackingPoint = (point) => this._ingestExternalEyeTrackingPoint(point);
 
         // Warm up speech synthesis voices
         if (window.speechSynthesis) {
@@ -890,6 +913,13 @@ class Game {
                 this.gazeX = Math.max(0, Math.min(1, this._smoothGazeX));
                 this.gazeY = Math.max(0, Math.min(1, this._smoothGazeY));
             }
+        }
+
+        const trackerDetected = this.settings.trackingMode === 'webgazer'
+            ? this.webgazerDetected
+            : Boolean(tracking?.faceDetected);
+        if (trackerDetected) {
+            this._recordEyeTrackingPoint(this.gazeX, this.gazeY, 'tracker', Date.now(), true);
         }
 
         // State-specific update
@@ -1824,6 +1854,10 @@ class Game {
         // Use configurable round duration (Time Attack only; other modes are open-ended)
         this.gameDuration = (this.settings.roundDurationSec || 60) * 1000;
         this.startTime   = performance.now();
+        this._eyeTrackingSamples = [];
+        this._sessionSnapshot = null;
+        this._sessionHeatmapVisible = true;
+        this._sessionHeatmapOpacity = 0.65;
 
         // Initialize AI Adaptive Therapist variables
         this.consecutiveHits = 0;
@@ -1872,7 +1906,6 @@ class Game {
     }
 
     _endGame() {
-        this.state = STATES.GAMEOVER;
         const accuracy = this.shots > 0
             ? Math.round((this.hits / this.shots) * 100) : 0;
 
@@ -1882,7 +1915,8 @@ class Game {
         this.audio.playGameOver();
         this._stopBgMusic();
         this._hideHUD();
-        this._showGameOver(accuracy, elapsed);
+        this._captureSessionSnapshot();
+        this._showSessionReview(accuracy, elapsed);
     }
 
     _pauseGame() {
@@ -1989,7 +2023,7 @@ class Game {
     // ── Screen management ─────────────────────────────────────────
 
     _hideAllScreens() {
-        ['loadingScreen', 'menuScreen', 'settingsScreen', 'gameoverScreen', 'calibrationGuideModal'].forEach(id => {
+        ['loadingScreen', 'menuScreen', 'settingsScreen', 'gameoverScreen', 'sessionReviewScreen', 'calibrationGuideModal'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
         });
@@ -2243,6 +2277,7 @@ class Game {
             audioMuted: false,
             aiCoach: true,
             aiSystemPrompt: "You are Aria, a friendly pediatric therapist. Speak in a warm, encouraging voice. Use short, simple sentences.",
+            gameTheme: 'default-theme',
         };
     }
 
@@ -2277,6 +2312,7 @@ class Game {
                 audioMuted: parsed.audioMuted !== undefined ? Boolean(parsed.audioMuted) : defaults.audioMuted,
                 aiCoach: parsed.aiCoach !== undefined ? Boolean(parsed.aiCoach) : defaults.aiCoach,
                 aiSystemPrompt: typeof parsed.aiSystemPrompt === 'string' ? parsed.aiSystemPrompt : defaults.aiSystemPrompt,
+                gameTheme: THEME_IDS.includes(parsed.gameTheme) ? parsed.gameTheme : defaults.gameTheme,
             };
         } catch {
             return defaults;
@@ -2296,6 +2332,71 @@ class Game {
         if (this.tracker) {
             this.tracker.setSmoothingAlpha(this._gazeAlpha);
         }
+    }
+
+    _applyTheme(themeId, persist = true) {
+        if (!THEME_IDS.includes(themeId)) {
+            throw new Error(`Unsupported theme "${themeId}". Valid themes: ${THEME_IDS.join(', ')}`);
+        }
+        document.body.dataset.gameTheme = themeId;
+        this.settings.gameTheme = themeId;
+        if (persist) this._saveSettings();
+    }
+
+    _toggleThemeFromEvent(event) {
+        const themeId = event?.detail?.themeId;
+        if (!themeId) {
+            throw new Error('game-theme-toggle event requires detail.themeId');
+        }
+        this._applyTheme(themeId);
+    }
+
+    _normalizePoint(x, y, normalized = false) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        const nx = normalized ? x : x / window.innerWidth;
+        const ny = normalized ? y : y / window.innerHeight;
+        return {
+            x: Math.max(0, Math.min(1, nx)),
+            y: Math.max(0, Math.min(1, ny)),
+        };
+    }
+
+    _recordEyeTrackingPoint(x, y, source, timestamp = Date.now(), normalized = true) {
+        if (this.state !== STATES.PLAYING) return;
+        const pt = this._normalizePoint(x, y, normalized);
+        if (!pt) return;
+
+        const last = this._eyeTrackingSamples[this._eyeTrackingSamples.length - 1];
+        if (last && (timestamp - last.timestamp) < EYE_SAMPLE_INTERVAL_MS && source !== 'external') {
+            return;
+        }
+
+        this._eyeTrackingSamples.push({
+            x: pt.x,
+            y: pt.y,
+            source,
+            timestamp,
+        });
+        if (this._eyeTrackingSamples.length > this._maxEyeTrackingSamples) {
+            this._eyeTrackingSamples.shift();
+        }
+    }
+
+    _onPointerMove(event) {
+        this._recordEyeTrackingPoint(event.clientX, event.clientY, 'pointer-fallback', Date.now(), false);
+    }
+
+    _ingestExternalEyeTrackingPoint(point) {
+        if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+            throw new Error('External eye-tracking point must include numeric { x, y }');
+        }
+        const normalized = point.normalized === true || (point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1);
+        const ts = Number.isFinite(point.timestamp) ? point.timestamp : Date.now();
+        this._recordEyeTrackingPoint(point.x, point.y, 'external', ts, normalized);
+    }
+
+    _onExternalEyeTrackingPoint(event) {
+        this._ingestExternalEyeTrackingPoint(event?.detail);
     }
 
     _selectFemaleVoice(lang) {
@@ -2950,6 +3051,8 @@ class Game {
 
         const targetThemeEl = document.getElementById('targetThemeSelect');
         if (targetThemeEl) targetThemeEl.value = this.settings.targetTheme || 'bubbles';
+        const gameThemeEl = document.getElementById('gameThemeSelect');
+        if (gameThemeEl) gameThemeEl.value = this.settings.gameTheme || 'default-theme';
 
         const voiceGuidanceEl = document.getElementById('voiceGuidanceCheckbox');
         if (voiceGuidanceEl) voiceGuidanceEl.checked = this.settings.voiceGuidance !== undefined ? this.settings.voiceGuidance : true;
@@ -3037,6 +3140,7 @@ class Game {
 
         if (cancelled && this._settingsBackup) {
             this.settings = { ...this._settingsBackup };
+            this._applyTheme(this.settings.gameTheme || 'default-theme', false);
             try {
                 await this._updateTrackingMode();
             } catch (err) {
@@ -3132,6 +3236,157 @@ class Game {
         } else {
             this._speak(`Game over! Splendid effort! Your final score is ${this.score} points with ${accuracy} percent accuracy.`);
         }
+    }
+
+    _captureSessionSnapshot() {
+        this._sessionSnapshot = {
+            width: this.canvas.width,
+            height: this.canvas.height,
+            image: this.canvas.toDataURL('image/png'),
+        };
+    }
+
+    _showSessionReview(accuracy, elapsed) {
+        this.state = STATES.SESSION_REVIEW;
+        this._hideAllScreens();
+
+        const statsEl = document.getElementById('sessionReviewStats');
+        if (statsEl) {
+            statsEl.innerHTML = `
+                <div class="stat-row"><span class="stat-label">Mode</span><span class="stat-val">${modeLabel(this.mode)}</span></div>
+                <div class="stat-row"><span class="stat-label">Score</span><span class="stat-val">${this.score}</span></div>
+                <div class="stat-row"><span class="stat-label">Hits / Shots</span><span class="stat-val">${this.hits} / ${this.shots}</span></div>
+                <div class="stat-row"><span class="stat-label">Accuracy</span><span class="stat-val">${accuracy}%</span></div>
+                <div class="stat-row"><span class="stat-label">Time</span><span class="stat-val">${elapsed}s</span></div>
+                <div class="stat-row"><span class="stat-label">Tracked Points</span><span class="stat-val">${this._eyeTrackingSamples.length}</span></div>
+            `;
+        }
+
+        const opacitySlider = document.getElementById('sessionHeatmapOpacity');
+        const opacityLabel = document.getElementById('sessionHeatmapOpacityLabel');
+        const toggle = document.getElementById('sessionHeatmapToggle');
+        if (opacitySlider) opacitySlider.value = `${Math.round(this._sessionHeatmapOpacity * 100)}`;
+        if (opacityLabel) opacityLabel.textContent = `${Math.round(this._sessionHeatmapOpacity * 100)}%`;
+        if (toggle) toggle.checked = this._sessionHeatmapVisible;
+
+        this._renderSessionReview();
+        this._showScreen('sessionReviewScreen');
+
+        if (this.mode === MODE.ZEN) {
+            this._speak(`Great practice session! You popped ${this.hits} targets. Wonderful focus!`);
+        } else {
+            this._speak(`Game over! Splendid effort! Your final score is ${this.score} points with ${accuracy} percent accuracy.`);
+        }
+    }
+
+    _renderSessionReview() {
+        if (!this.sessionReviewCtx || !this.sessionReviewCanvas || !this._sessionSnapshot) return;
+
+        const canvas = this.sessionReviewCanvas;
+        const ctx = this.sessionReviewCtx;
+        const targetW = this._sessionSnapshot.width;
+        const targetH = this._sessionSnapshot.height;
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+            canvas.width = targetW;
+            canvas.height = targetH;
+        }
+
+        const base = new Image();
+        base.onload = () => {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(base, 0, 0, canvas.width, canvas.height);
+
+            if (!this._sessionHeatmapVisible || this._eyeTrackingSamples.length === 0) return;
+            ctx.save();
+            const stride = Math.max(1, Math.floor(this._eyeTrackingSamples.length / 1600));
+            for (let i = 0; i < this._eyeTrackingSamples.length; i += stride) {
+                const point = this._eyeTrackingSamples[i];
+                const px = point.x * canvas.width;
+                const py = point.y * canvas.height;
+                const radius = 34;
+                const grad = ctx.createRadialGradient(px, py, 0, px, py, radius);
+                grad.addColorStop(0, `rgba(255, 32, 32, ${0.16 * this._sessionHeatmapOpacity})`);
+                grad.addColorStop(0.45, `rgba(255, 220, 0, ${0.12 * this._sessionHeatmapOpacity})`);
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(px, py, radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        };
+        base.src = this._sessionSnapshot.image;
+    }
+
+    _exportSessionHeatmap() {
+        if (!this.sessionReviewCanvas) {
+            throw new Error('Session review canvas is not available for export.');
+        }
+
+        const canvas = this.sessionReviewCanvas;
+        const mode = (this.mode || 'session').replace(/[^a-z0-9_-]/gi, '-');
+        const now = new Date();
+        const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+        const filename = `eye-aim-arena-heatmap-${mode}-${stamp}.png`;
+
+        if (typeof canvas.toBlob === 'function') {
+            canvas.toBlob((blob) => {
+                if (!blob) throw new Error('Failed to export heatmap image.');
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+            }, 'image/png');
+            return;
+        }
+
+        const url = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    _exportSessionHeatmapCsv() {
+        if (!Array.isArray(this._eyeTrackingSamples) || this._eyeTrackingSamples.length === 0) {
+            throw new Error('No eye-tracking data available to export.');
+        }
+
+        const mode = (this.mode || 'session').replace(/[^a-z0-9_-]/gi, '-');
+        const now = new Date();
+        const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
+        const filename = `eye-aim-arena-heatmap-${mode}-${stamp}.csv`;
+
+        const width = this._sessionSnapshot?.width || this.canvas.width || window.innerWidth;
+        const height = this._sessionSnapshot?.height || this.canvas.height || window.innerHeight;
+
+        const header = 'index,x_norm,y_norm,x_px,y_px,timestamp,source';
+        const lines = this._eyeTrackingSamples.map((point, idx) => {
+            const xNorm = Number(point.x);
+            const yNorm = Number(point.y);
+            const xPx = Math.round(xNorm * width);
+            const yPx = Math.round(yNorm * height);
+            const ts = Number(point.timestamp);
+            const src = String(point.source || '');
+            return `${idx},${xNorm.toFixed(6)},${yNorm.toFixed(6)},${xPx},${yPx},${ts},${src}`;
+        });
+
+        const csv = `${header}\n${lines.join('\n')}\n`;
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
     }
 
     _renderLeaderboard() {
@@ -3291,12 +3546,13 @@ class Game {
             const targetScaleEl = document.getElementById('targetScaleSelect');
             const gazeSensitivityEl = document.getElementById('gazeSensitivitySelect');
             const targetThemeEl = document.getElementById('targetThemeSelect');
+            const gameThemeEl = document.getElementById('gameThemeSelect');
             const voiceGuidanceEl = document.getElementById('voiceGuidanceCheckbox');
             const voiceLanguageEl = document.getElementById('voiceLanguageSelect');
             const calibrationPointsEl = document.getElementById('calibrationPointsSelect');
             const aiCoachEl = document.getElementById('aiCoachCheckbox');
             const aiSystemPromptEl = document.getElementById('aiSystemPrompt');
-            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !aiCoachEl || !aiSystemPromptEl) {
+            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !gameThemeEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !aiCoachEl || !aiSystemPromptEl) {
                 this._showError('Settings controls unavailable.', 'Some settings controls are missing from the page. Please reload and try again.');
                 return;
             }
@@ -3312,6 +3568,7 @@ class Game {
             const targetScale = targetScaleEl.value;
             const gazeSensitivity = gazeSensitivityEl.value;
             const targetTheme = targetThemeEl.value;
+            const gameTheme = gameThemeEl.value;
             const voiceGuidance = voiceGuidanceEl.checked;
             const voiceLanguage = voiceLanguageEl.value;
             const calibrationPoints = calibrationPointsEl.value;
@@ -3348,6 +3605,7 @@ class Game {
                 this.settings.targetScale = targetScale;
                 this.settings.gazeSensitivity = gazeSensitivity;
                 this.settings.targetTheme = targetTheme;
+                this._applyTheme(gameTheme, false);
                 this.settings.voiceGuidance = voiceGuidance;
                 this.settings.voiceLanguage = voiceLanguage;
                 this.settings.calibrationPoints = calibrationPoints;
@@ -3382,6 +3640,9 @@ class Game {
         document.getElementById('triggerModeSelect')?.addEventListener('change', (e) => {
             const customDwellGroup = document.getElementById('customDwellGroup');
             if (customDwellGroup) customDwellGroup.style.display = (e.target.value === 'dwell_custom') ? '' : 'none';
+        });
+        document.getElementById('gameThemeSelect')?.addEventListener('change', (e) => {
+            this._applyTheme(e.target.value, false);
         });
 
         // Live label updates for range sliders
@@ -3535,6 +3796,29 @@ class Game {
         });
         document.getElementById('menuBtn').addEventListener('click',
             () => this._goToMenu());
+        document.getElementById('sessionPlayAgainBtn')?.addEventListener('click', () => {
+            this._hideAllScreens();
+            this._startGame(this.mode);
+        });
+        document.getElementById('sessionMenuBtn')?.addEventListener('click',
+            () => this._goToMenu());
+        document.getElementById('sessionHeatmapToggle')?.addEventListener('change', (e) => {
+            this._sessionHeatmapVisible = Boolean(e.target.checked);
+            this._renderSessionReview();
+        });
+        document.getElementById('sessionHeatmapOpacity')?.addEventListener('input', (e) => {
+            const value = parseInt(e.target.value, 10);
+            this._sessionHeatmapOpacity = Math.max(0.1, Math.min(1, value / 100));
+            const label = document.getElementById('sessionHeatmapOpacityLabel');
+            if (label) label.textContent = `${value}%`;
+            this._renderSessionReview();
+        });
+        document.getElementById('sessionExportHeatmapBtn')?.addEventListener('click', () => {
+            this._exportSessionHeatmap();
+        });
+        document.getElementById('sessionExportHeatmapCsvBtn')?.addEventListener('click', () => {
+            this._exportSessionHeatmapCsv();
+        });
 
         // Pause resume
         document.getElementById('resumeBtn')?.addEventListener('click',
