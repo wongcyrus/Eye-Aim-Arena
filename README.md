@@ -7,22 +7,22 @@ https://wongcyrus.github.io/Eye-Aim-Arena/
 
 ```mermaid
 graph TD
-    S[Settings / LocalStorage] --> T[Tracking Pipeline Config]
+    S[Settings and LocalStorage] --> T[Tracking Pipeline Config]
     T --> W[Webcam Frame]
     W --> M[MediaPipe or WebGazer]
     M --> C[Calibration Transform]
-    C --> E[EMA Smoothing + Sensitivity + Invert]
+    C --> E[EMA Smoothing Sensitivity Invert]
     E --> G[Game Loop]
-    G --> H[Hit / Miss / Dwell / Timer Events]
+    G --> H[Hit Miss Dwell Timer Events]
     H --> Q[Aria Event Queue]
-    Q --> L[LiteRT-LM Conversation]
+    Q --> L[LiteRT LM Conversation]
     L --> U[Aria Subtitle Panel]
     L --> V[Speech Synthesis TTS]
-    G --> X[HUD + Targets + Particles]
-    S --> P[Theme / Audio / Accessibility Runtime]
+    G --> X[HUD Targets Particles]
+    S --> P[Theme Audio Accessibility Runtime]
     P --> G
-    L --> K[Model Cache: Cache Storage]
-    S --> I[Assets: IndexedDB (Images / Music)]
+    L --> K[Model Cache in Cache Storage]
+    S --> I[Assets in IndexedDB Images Music]
     I --> G
 ```
 
