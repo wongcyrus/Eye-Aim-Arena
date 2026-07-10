@@ -7,14 +7,32 @@ https://wongcyrus.github.io/Eye-Aim-Arena/
 
 ```mermaid
 graph TD
-    A[Webcam Feed] --> B(EyeTracker Engine)
-    B -->|FaceMesh Landmarks| C(Gaze & Blink Solver)
-    C -->|Blink / Dwell Event| D(Trigger Controller)
-    C -->|Raw Coordinate| E(Calibration System - Affine Solver)
-    E -->|Stored / Saved Matrix| F(Gaze Smoother - Alpha EMA)
-    F -->|Smoothed Gaze Screen Coord| G(Game Loop / Target Hits)
-    G -->|Interactive Milestones| H(Speech Assistant - Female-First TTS)
+    S[Settings / LocalStorage] --> T[Tracking Pipeline Config]
+    T --> W[Webcam Frame]
+    W --> M[MediaPipe or WebGazer]
+    M --> C[Calibration Transform]
+    C --> E[EMA Smoothing + Sensitivity + Invert]
+    E --> G[Game Loop]
+    G --> H[Hit / Miss / Dwell / Timer Events]
+    H --> Q[Aria Event Queue]
+    Q --> L[LiteRT-LM Conversation]
+    L --> U[Aria Subtitle Panel]
+    L --> V[Speech Synthesis TTS]
+    G --> X[HUD + Targets + Particles]
+    S --> P[Theme / Audio / Accessibility Runtime]
+    P --> G
+    L --> K[Model Cache: Cache Storage]
+    S --> I[Assets: IndexedDB (Images / Music)]
+    I --> G
 ```
+
+### 🧠 System flow (plain explanation)
+1. **Settings drive runtime**: Tracking mode, smoothing, assist, Aria controls, theme, and audio are loaded from `localStorage`.
+2. **Tracking pipeline**: Webcam input goes through MediaPipe/WebGazer, then calibration transform, then smoothing/inversion/amplification to produce stable screen gaze coordinates.
+3. **Game loop**: Gaze updates targets, shooting logic (blink/auto/dwell), scoring, timers, and session metrics every frame.
+4. **Event-driven Aria**: The game emits structured events (start, streaks, jitter, milestones, time warnings) into a priority queue.
+5. **LLM response path**: Queue events are converted into prompts for LiteRT-LM; output is shown in subtitle UI and spoken through browser TTS.
+6. **Persistence layers**: LiteRT models are cached in Cache Storage; custom images/music are stored in IndexedDB; settings/calibration are persisted in localStorage.
 
 ---
 
