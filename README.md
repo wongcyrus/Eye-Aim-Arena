@@ -2,6 +2,9 @@
 
 A fully client-side, real-time shooting game controlled entirely by **eye gaze** or neck movement. Designed specifically as an engaging, accessible tool to help children with physical or motor impairments (such as Cerebral Palsy or spasticity) practice gaze control, focus, and visual-motor coordination.
 
+## ▶ Play the game now
+https://wongcyrus.github.io/Eye-Aim-Arena/
+
 ```mermaid
 graph TD
     A[Webcam Feed] --> B(EyeTracker Engine)
@@ -58,8 +61,8 @@ The game features **Aria**, an integrated AI co-pilot designed to act as an adap
   - If a child misses 2 targets in a row, Aria automatically enlarges all targets to **1.6x** size to reduce frustration.
   - If a child sustains 6 consecutive hits, Aria returns targets to standard size (**1.0x**) to encourage motor skill progression.
 - **Automated Tremor Filter**: If the child's gaze presents high jitter for 4 consecutive seconds, Aria automatically activates the **Heavy Gaze Smoothing** filter, smoothing out neck and eye spasms so they can aim comfortably.
-- **Personalized Dialogue via LiteRT-LM (On-Device)**:
-  - Aria uses **LiteRT-LM** on-device inference to generate custom, real-time encouragement during therapy milestones.
+- **Personalized Dialogue via LiteRT-LM (Local Browser Runtime)**:
+  - Aria uses **LiteRT-LM** in-browser inference to generate custom, real-time encouragement during therapy milestones.
   - **100% Privacy Compliant**: Inference runs locally in-browser, so gaze metrics, camera frames, and therapist dialogue prompts never leave the local machine.
 - **Therapist Persona System Prompt**:
   - Therapists or parents can customize Aria's virtual therapist persona in the Settings dashboard (e.g., *"Speak to Timmy in a cheerful voice. Mention dinosaurs, and encourage him on his therapy goals."*).
@@ -160,17 +163,107 @@ Upload your own MP3 as background music:
 
 Access the **⚙️ Settings** panel on the main menu to customize the tracking and accessibility profile:
 
-- **Tracking Mode**: Toggle between high-performance **MediaPipe Face Landmarker** and **WebGazer.js**.
-- **Camera Device**: Live camera preview and interactive selection box.
-- **Shooting Mode**: Blink, Auto-Shoot, Dwell Trigger presets, or **Custom Dwell** (1.0–4.0 s).
-- **Invert Coordinates**: Swap X or Y tracking vectors if the tracker sits at an offset.
-- **Voice Guidance**: Toggle audio narration during calibration and milestone praise.
-- **Time Attack Duration**: Set round length (30–300 s).
-- **Grace Period**: Delay before health/lives penalties begin (0–15 s).
-- **Custom Target Images**: Upload PNG/JPG/WebP photos as targets.
-- **Background Music**: Upload MP3 with volume/mute/loop controls.
-- **Calibration Guide**: Toggle the setup checklist shown before calibration.
-- **Reset to Defaults**: Restore all settings to recommended values (images and music are preserved).
+### Core Tracking
+- **Tracking Mode** (`trackingModeSelect`):  
+  `MediaPipe` (iris/head hybrid) or `WebGazer` (screen gaze prediction).
+- **Webcam** (`cameraSelect`):  
+  Select the active camera device.
+- **Aim Assist** (`aimAssistSelect`):  
+  Hitbox expansion level: `high`, `normal`, or `off`.
+
+### Shooting / Trigger
+- **Shooting Mode** (`triggerModeSelect`):  
+  `blink`, `auto`, `dwell_short`, `dwell_medium`, `dwell_long`, or `dwell_custom`.
+- **Custom Dwell Time** (`gazeDwellSlider`, shown only when `dwell_custom`):  
+  1000–4000 ms in 250 ms steps.
+
+### Rehabilitation & Accessibility
+- **Calibration Quality** (`calibrationPointsSelect`):  
+  9-point / 5-point / 3-point calibration.
+- **Eye-Tracking Smoothing** (`gazeSmoothingSelect`):  
+  `normal`, `high`, `heavy` tremor filtering.
+- **Movement Sensitivity** (`gazeSensitivitySelect`):  
+  Range amplification multiplier (1.0x–2.2x).
+- **Comfortable Spawn Area** (`safeAreaMarginSelect`):  
+  Limits how close targets can spawn to screen edges.
+- **Target Size** (`targetScaleSelect`):  
+  1.0x / 1.5x / 2.0x / 2.5x.
+- **Target Visual Theme** (`targetThemeSelect`):  
+  `bubbles`, `emojis`, `stars`.
+- **Visual Contrast Theme** (`gameThemeSelect`):  
+  Default / high-contrast black-white / high-contrast blue-green.
+- **Invert left-right** (`invertXCheckbox`) and **Invert up-down** (`invertYCheckbox`):  
+  Flips axis mapping for calibration/tracking alignment.
+
+### Voice & Aria
+- **Voice Guide & Milestones** (`voiceGuidanceCheckbox`):  
+  Enables spoken guidance via browser TTS.
+- **AI Adaptive Therapist (Aria)** (`aiCoachCheckbox`):  
+  Enables LiteRT-LM event-driven coaching (off by default).
+- **Aria Personalization Prompt** (`aiSystemPrompt`):  
+  Custom therapist persona/system prompt.
+  - Include the child/player name and preferred tone directly, for example:
+    - `You are Aria. Speak to Timmy by name. Use a warm, playful, encouraging tone. Keep each response under 15 words.`
+    - `You are Aria. Speak to Mei by name. Use a calm, gentle rehab-coach tone. Be concise and supportive.`
+  - Tuning tips:
+    - Add **name usage**: “Call the player Alex.”
+    - Add **tone style**: “cheerful”, “calm”, “energetic”, or “gentle”.
+    - Add **response constraints**: short sentences, no markdown, no prefixes.
+- **Model Selection** (`aiModelSelect`):  
+  Choose LiteRT-LM model (Gemma 4 E2B / E4B).
+- **Download Selected Model** (`aiDownloadModelBtn`):  
+  Pre-download selected model into browser cache.
+- **Total Cached / Clear All** (`aiTotalCached`, `aiClearCacheBtn`):  
+  View cached model size and clear all cached models.
+- **Context Length** (`aiContextLengthInput`):  
+  LLM context token budget.
+- **Max Gen** (`aiMaxGenInput`):  
+  Max generated tokens per Aria response.
+- **Sampler** (`aiSamplerSelect`), **Temp** (`aiTempInput`), **Top-P** (`aiTopPInput`), **Top-K** (`aiTopKInput`):  
+  Decoding configuration for response style/variance.
+- **Thinking** (`aiThinkingCheckbox`):  
+  Toggles thinking metadata behavior (default off).
+- **Aria Status** (`promptApiStatus`):  
+  Capability, download, init, and runtime status/error line.
+- **Speech Language** (`voiceLanguageSelect`):  
+  Shared language used by both TTS and Aria output (`en`, `zh-HK`, `zh-CN`).
+
+### Game Duration
+- **Time Attack Duration** (`roundDurationSlider`):  
+  30–300 seconds.
+- **Grace Period** (`gracePeriodSlider`):  
+  0–15 seconds without penalties at round start.
+
+### Custom Targets
+- **Upload Images** (`targetImageUpload`):  
+  PNG/JPG/WebP, max 2 MB each, up to 10 files.
+- **Preview/Error UI** (`targetImagePreviews`, `targetImageError`):  
+  Shows uploaded images and validation failures.
+- **Use custom images as targets** (`useCustomTargetsCheckbox`):  
+  Switches gameplay targets to uploaded assets.
+
+### Background Music
+- **Upload Music** (`bgMusicUpload`):  
+  MP3, max 20 MB.
+- **Track/Errors** (`bgMusicInfo`, `bgMusicError`):  
+  Shows loaded file status and validation errors.
+- **Volume** (`bgMusicVolumeSlider`), **Mute** (`bgMusicMuteCheckbox`), **Loop** (`bgMusicLoopCheckbox`):  
+  Real-time playback controls.
+- **Remove Music** (`removeBgMusicBtn`):  
+  Deletes custom track from runtime + IndexedDB.
+
+### Calibration Guidance
+- **Show setup checklist before calibration** (`showCalibrationGuideCheckbox`):  
+  Toggles the pre-calibration instruction modal.
+
+### Global Actions
+- **Reset All Settings to Defaults** (`resetSettingsBtn`):  
+  Restores defaults, reapplies runtime settings, and resets active Aria session.  
+  Custom uploaded images/music are preserved.
+- **Save / Cancel** (`settingsSaveBtn`, `settingsCancelBtn`):  
+  Save commits changes; Cancel restores pre-open settings snapshot.
+- **Live Preview Panel** (`settingsCameraOverlay`, `settingsEyeStatus`):  
+  Real-time camera + eye position preview while editing settings.
 
 ---
 
