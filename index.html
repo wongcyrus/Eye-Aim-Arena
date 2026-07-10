@@ -214,14 +214,66 @@
                     <label for="invertYCheckbox"><input type="checkbox" id="invertYCheckbox"> Invert up / down</label>
                     <label for="voiceGuidanceCheckbox" style="margin-top: 10px; display: block;"><input type="checkbox" id="voiceGuidanceCheckbox" checked> Voice Guide & Milestones (Speech Assist)</label>
                     <p class="settings-hint">Uses browser speech synthesis to read instructions during calibration and celebrate milestones (e.g. "Great job!").</p>
-                    <label for="aiCoachCheckbox" style="margin-top: 10px; display: block;"><input type="checkbox" id="aiCoachCheckbox" checked> AI Adaptive Therapist & Gaze Copilot (Aria)</label>
-                    <p class="settings-hint">Enables "Aria", a real-time AI assistant that monitors gaze metrics (e.g. jitter, miss ratios) and automatically adapts target sizes, smoothing, and speeds to prevent pediatric fatigue.</p>
+                    <label for="aiCoachCheckbox" style="margin-top: 10px; display: block;"><input type="checkbox" id="aiCoachCheckbox"> AI Adaptive Therapist & Gaze Copilot (Aria, LiteRT-LM)</label>
+                    <p class="settings-hint">Off by default. Enable only on capable devices (WebGPU + sufficient memory/performance), especially for mobile.</p>
                     
                     <div id="aiPersonalizationGroup" style="margin-top: 12px; border-top: 1px dashed rgba(0, 229, 255, 0.2); padding-top: 12px;">
                         <label for="aiSystemPrompt" style="font-size: 0.82rem; color: #00e5ff;">Aria Personalization Prompt (AI Therapist Persona)</label>
                         <textarea id="aiSystemPrompt" rows="3" style="width: 100%; min-height: 55px; background: rgba(0,0,0,0.45); border: 1px solid rgba(0,229,255,0.2); border-radius: 6px; color: #fff; padding: 8px; font-family: inherit; font-size: 0.78rem; resize: vertical; margin-top: 4px; box-sizing: border-box;" placeholder="e.g. Speak to Timmy in a cheerful, encouraging voice. Use short, motivating sentences."></textarea>
                         <p class="settings-hint" style="margin-bottom: 2px;">Tailor Aria's personality (e.g., mention the child's name, favorite animals, or therapy goals).</p>
-                        <span id="promptApiStatus" style="font-size: 0.75rem; font-weight: bold; color: var(--yellow); display: block; margin-top: 4px;">Checking Chrome Built-in AI (Prompt API)...</span>
+
+                        <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                            <label for="aiModelSelect" style="font-size: 0.78rem; color: #00e5ff; margin: 0;">Model Selection</label>
+                            <select id="aiModelSelect" style="flex: 1; min-width: 0;">
+                                <option value="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-web.litertlm">Gemma 4 E2B</option>
+                                <option value="https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-web.litertlm">Gemma 4 E4B</option>
+                            </select>
+                        </div>
+                        <button id="aiDownloadModelBtn" type="button" style="margin-top: 6px; width: 100%; border: 1px solid var(--teal); background: rgba(0, 201, 158, 0.08); color: #fff; border-radius: 6px; padding: 7px 10px; cursor: pointer;">Download Selected Model</button>
+                        <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; color: var(--text-muted);">
+                            <span>Total Cached: <b id="aiTotalCached" style="color: var(--teal); font-family: ui-monospace, monospace;">0.00 GB</b></span>
+                            <button id="aiClearCacheBtn" type="button" style="background: none; border: none; color: #ef4444; font-size: 0.7rem; cursor: pointer; text-decoration: underline;">Clear All</button>
+                        </div>
+
+                        <div style="margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <div>
+                                <label for="aiContextLengthInput" style="font-size: 0.7rem;">Context Length</label>
+                                <input id="aiContextLengthInput" type="number" min="256" step="256" value="4096" style="width: 100%; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label for="aiMaxGenInput" style="font-size: 0.7rem;">Max Gen</label>
+                                <input id="aiMaxGenInput" type="number" min="128" step="64" value="2048" style="width: 100%; box-sizing: border-box;">
+                            </div>
+                        </div>
+
+                        <div style="margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px; align-items: end;">
+                            <div>
+                                <label for="aiSamplerSelect" style="font-size: 0.7rem;">Sampler</label>
+                                <select id="aiSamplerSelect" style="width: 100%; box-sizing: border-box;">
+                                    <option value="greedy">Greedy</option>
+                                    <option value="top_k">Top-K</option>
+                                    <option value="top_p">Top-P</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="aiTempInput" style="font-size: 0.7rem;">Temp</label>
+                                <input id="aiTempInput" type="number" min="0" max="2" step="0.1" value="1" style="width: 100%; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label for="aiTopPInput" style="font-size: 0.7rem;">Top-P</label>
+                                <input id="aiTopPInput" type="number" min="0" max="1" step="0.05" value="0.95" style="width: 100%; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label for="aiTopKInput" style="font-size: 0.7rem;">Top-K</label>
+                                <input id="aiTopKInput" type="number" min="1" max="128" step="1" value="64" style="width: 100%; box-sizing: border-box;">
+                            </div>
+                        </div>
+
+                        <label for="aiThinkingCheckbox" style="margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem;">
+                            <input type="checkbox" id="aiThinkingCheckbox">
+                            Thinking
+                        </label>
+                        <span id="promptApiStatus" style="font-size: 0.75rem; font-weight: bold; color: var(--yellow); display: block; margin-top: 4px;">LiteRT-LM is disabled. Enable Aria to run capability checks.</span>
                     </div>
                 </div>
                 <div class="settings-group">
@@ -343,6 +395,7 @@
             <button id="sessionExportHeatmapCsvBtn" class="secondary-btn" type="button">⬇ Export Heatmap CSV</button>
         </div>
         <div class="gameover-buttons">
+            <button id="sessionStartGameBtn">🏁 Start New Game</button>
             <button id="sessionPlayAgainBtn">▶ Play Again</button>
             <button id="sessionMenuBtn">☰ Menu</button>
         </div>

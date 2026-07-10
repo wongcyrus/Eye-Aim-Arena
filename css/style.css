@@ -629,17 +629,31 @@ html, body {
 .session-review-controls {
     display: flex;
     align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
     gap: 0.8rem 1.25rem;
     margin: 0.8rem 0 1rem;
     font-size: 0.86rem;
     color: rgba(255, 255, 255, 0.88);
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
+    padding-bottom: 0.25rem;
+}
+
+.session-review-controls label {
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.session-review-controls button {
+    flex: 0 0 auto;
 }
 
 .session-review-controls input[type='range'] {
-    width: min(280px, 50vw);
+    width: 220px;
     margin-top: 0;
+    flex: 0 0 auto;
 }
 
 .gameover-buttons {

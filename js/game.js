@@ -52,6 +52,17 @@ const MAX_SCORES = 10;
 const LEADERBOARD_DISPLAY_COUNT = 8;
 const THEME_IDS = ['default-theme', 'cvi-black-white', 'cvi-blue-green'];
 const EYE_SAMPLE_INTERVAL_MS = 33;
+const LITERT_MODELS = Object.freeze([
+    {
+        name: 'Gemma 4 E2B',
+        path: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-web.litertlm',
+    },
+    {
+        name: 'Gemma 4 E4B',
+        path: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-web.litertlm',
+    },
+]);
+const DEFAULT_LITERT_MODEL_PATH = LITERT_MODELS[0].path;
 
 // Target lifetime tuning
 const TARGET_LIFETIME_MIN_MS       = 2000;
@@ -1157,7 +1168,7 @@ class Game {
     _processAICoach(timestamp, dt) {
         if (!this.settings.aiCoach) return;
 
-        const lang = this.settings.voiceLanguage || 'zh-HK';
+        const lang = this._getAriaLanguage();
 
         // 1. Calculate running Jitter Index over a sliding window of 60 frames (~1 sec)
         if (!this.aiGazeJitterHistory) this.aiGazeJitterHistory = [];
@@ -1243,79 +1254,83 @@ class Game {
             }
         }
 
-        // 3. Adaptive Therapist Coaching Decisions (throttled to avoid speaking too rapidly)
+        // 3. Adaptive Therapist Coaching Decisions (event-driven)
         const now = performance.now();
-        const interventionCooldown = 15000; // 15 seconds between speeches
 
         // GREETING RULE (At the very beginning of the gameplay session)
         if (!this.aiGreetingSpoken && now - this.startTime > 1200) {
             this.aiGreetingSpoken = true;
-            this.lastAiInterventionTime = now;
-            
-            let msg = '';
-            if (lang === 'zh-HK') {
-                msg = "我係 Aria，你嘅 AI 治療夥伴！一齊加油練習！";
-            } else if (lang === 'zh-CN') {
-                msg = "我是 Aria，您的 AI 治疗伙伴！一起加油练习！";
-            } else {
-                msg = "I am Aria, your AI Therapist companion! Let's practice together!";
-            }
-            this._triggerAiTherapistPrompt(this._getLocalizedAiPromptContext('greeting'), msg);
+            this._enqueueAiEvent('session_start', {
+                mode: this.mode,
+                score: this.score,
+                hits: this.hits,
+                misses: this.consecutiveMisses,
+            }, {priority: 100, cooldownMs: 0, dedupeKey: 'session_start'});
         }
 
         // HEAVY TREMOR DETECTED RULE
         // If the child is having high jitter for 4 consecutive seconds and is NOT already using Heavy smoothing
-        if (this.settings.gazeSmoothing !== 'heavy' && this.aiGazeJitteryCount > 4000 && (now - this.lastAiInterventionTime > interventionCooldown)) {
+        if (this.settings.gazeSmoothing !== 'heavy' && this.aiGazeJitteryCount > 4000) {
             this.aiGazeJitteryCount = 0;
-            this.lastAiInterventionTime = now;
 
             // Dynamically apply heavy smoothing (tremor filter) to help the child target stably!
             this.settings.gazeSmoothing = 'heavy';
             this._updateGazeAlpha();
-
-            let msg = '';
-            if (lang === 'zh-HK') {
-                msg = "我偵測到少許晃動，已為你自動啟動「重度防手震濾鏡」幫你對準！";
-            } else if (lang === 'zh-CN') {
-                msg = "我检测到少许晃动，已为您自动启动「重度防手震滤镜」帮您对准！";
-            } else {
-                msg = "I detected some tracking tremors. I've automatically activated the Heavy Tremor Filter to stabilize your gaze!";
-            }
-            this._triggerAiTherapistPrompt(this._getLocalizedAiPromptContext('tremor'), msg);
+            this._enqueueAiEvent('focus_jitter_high', {
+                mode: this.mode,
+                score: this.score,
+                hits: this.hits,
+                misses: this.consecutiveMisses,
+                smoothing: this.settings.gazeSmoothing,
+            }, {priority: 95, cooldownMs: 30000, dedupeKey: 'focus_jitter_high'});
         }
 
         // STRUGGLING RULE (Dynamic Difficulty Adjustment)
         // If they miss 2 targets in a row and target scale is not yet enlarged
-        if (this.consecutiveMisses >= 2 && this.aiActiveTargetScale === 1.0 && (now - this.lastAiInterventionTime > interventionCooldown)) {
-            this.lastAiInterventionTime = now;
+        if (this.consecutiveMisses >= 2 && this.aiActiveTargetScale === 1.0) {
             this.aiActiveTargetScale = 1.6; // Scale targets up to 1.6x!
-
-            let msg = '';
-            if (lang === 'zh-HK') {
-                msg = "唔使急，我將目標變大咗 1.6 倍，等你可以更容易望中佢！";
-            } else if (lang === 'zh-CN') {
-                msg = "别着急，我把目标变大了 1.6 倍，让您可以更容易看中它！";
-            } else {
-                msg = "Don't worry, take your time! I've enlarged the targets to 1.6x size to make them easier to target!";
-            }
-            this._triggerAiTherapistPrompt(this._getLocalizedAiPromptContext('struggling'), msg);
+            this._enqueueAiEvent('miss_streak', {
+                mode: this.mode,
+                score: this.score,
+                hits: this.hits,
+                misses: this.consecutiveMisses,
+                targetScale: this.aiActiveTargetScale,
+            }, {priority: 90, cooldownMs: 20000, dedupeKey: 'miss_streak'});
         }
 
         // GREAT FOCUS / SUCCESS RULE (Adaptive challenge)
         // If they get 6 hits in a row and target scale is currently enlarged, let's return to normal size
-        if (this.consecutiveHits >= 6 && this.aiActiveTargetScale > 1.0 && (now - this.lastAiInterventionTime > interventionCooldown)) {
-            this.lastAiInterventionTime = now;
+        if (this.consecutiveHits >= 6 && this.aiActiveTargetScale > 1.0) {
             this.aiActiveTargetScale = 1.0; // Return to standard scale
+            this._enqueueAiEvent('hit_streak', {
+                mode: this.mode,
+                score: this.score,
+                hits: this.hits,
+                hitStreak: this.consecutiveHits,
+                targetScale: this.aiActiveTargetScale,
+            }, {priority: 80, cooldownMs: 15000, dedupeKey: 'hit_streak'});
+        }
 
-            let msg = '';
-            if (lang === 'zh-HK') {
-                msg = "好犀利呀！你對眼好專注，我將目標變返正常大細，再試吓！";
-            } else if (lang === 'zh-CN') {
-                msg = "太棒了！您的眼睛非常专注，我把目标变回正常大小，再试试！";
-            } else {
-                msg = "Amazing focus! You are doing so well that I've set the targets back to standard size. Keep it up!";
+        if (this.mode === MODE.TIME_ATTACK) {
+            const remainingSec = Math.max(0, Math.ceil((this.gameDuration - (timestamp - this.startTime)) / 1000));
+            if (!this.aiTime30sAnnounced && remainingSec <= 30) {
+                this.aiTime30sAnnounced = true;
+                this._enqueueAiEvent('time_remaining', {
+                    mode: this.mode,
+                    remainingSec: 30,
+                    score: this.score,
+                    hits: this.hits,
+                }, {priority: 70, cooldownMs: 0, dedupeKey: 'time_30'});
             }
-            this._triggerAiTherapistPrompt(this._getLocalizedAiPromptContext('success'), msg);
+            if (!this.aiTime10sAnnounced && remainingSec <= 10) {
+                this.aiTime10sAnnounced = true;
+                this._enqueueAiEvent('time_remaining', {
+                    mode: this.mode,
+                    remainingSec: 10,
+                    score: this.score,
+                    hits: this.hits,
+                }, {priority: 85, cooldownMs: 0, dedupeKey: 'time_10'});
+            }
         }
 
         // Update adaptive scale text in UI
@@ -1334,6 +1349,8 @@ class Game {
             diffValEl.textContent = scaleText;
             diffValEl.style.color = this.aiActiveTargetScale > 1.0 ? '#ffb347' : 'var(--yellow)';
         }
+
+        this._flushAiEventQueue();
     }
 
     _updateAiSubtitle(text) {
@@ -1868,11 +1885,16 @@ class Game {
         this.aiGazeJitteryCount = 0;
         this.aiGazeJitterHistory = [];
         this.aiGreetingSpoken = false;
+        this.aiEventQueue = [];
+        this.aiEventCooldownMap = new Map();
+        this.aiTime30sAnnounced = false;
+        this.aiTime10sAnnounced = false;
 
-        // Re-initialize Built-in AI session if enabled
-        this.aiPromptSession = null;
+        // Re-initialize LiteRT-LM session if enabled
         if (this.settings.aiCoach) {
-            this._initAiPromptSession();
+            this._initAiPromptSession().catch(err => {
+                this._updateAiSubtitle(`Aria error: ${err.message}`);
+            });
         }
         
         // Reset subtitle to default loading message
@@ -2275,8 +2297,16 @@ class Game {
             audioVolume: 0.7,
             audioLoop: true,
             audioMuted: false,
-            aiCoach: true,
+            aiCoach: false,
             aiSystemPrompt: "You are Aria, a friendly pediatric therapist. Speak in a warm, encouraging voice. Use short, simple sentences.",
+            aiModelPath: DEFAULT_LITERT_MODEL_PATH,
+            aiContextLength: 4096,
+            aiMaxOutputTokens: 2048,
+            aiSamplerType: 'greedy',
+            aiTemperature: 1.0,
+            aiTopP: 0.95,
+            aiTopK: 64,
+            aiEnableThinking: false,
             gameTheme: 'default-theme',
         };
     }
@@ -2312,6 +2342,14 @@ class Game {
                 audioMuted: parsed.audioMuted !== undefined ? Boolean(parsed.audioMuted) : defaults.audioMuted,
                 aiCoach: parsed.aiCoach !== undefined ? Boolean(parsed.aiCoach) : defaults.aiCoach,
                 aiSystemPrompt: typeof parsed.aiSystemPrompt === 'string' ? parsed.aiSystemPrompt : defaults.aiSystemPrompt,
+                aiModelPath: LITERT_MODELS.some(m => m.path === parsed.aiModelPath) ? parsed.aiModelPath : defaults.aiModelPath,
+                aiContextLength: (typeof parsed.aiContextLength === 'number') ? Math.max(256, Math.floor(parsed.aiContextLength)) : defaults.aiContextLength,
+                aiMaxOutputTokens: (typeof parsed.aiMaxOutputTokens === 'number') ? Math.max(128, Math.floor(parsed.aiMaxOutputTokens)) : defaults.aiMaxOutputTokens,
+                aiSamplerType: ['greedy', 'top_k', 'top_p'].includes(parsed.aiSamplerType) ? parsed.aiSamplerType : defaults.aiSamplerType,
+                aiTemperature: (typeof parsed.aiTemperature === 'number') ? Math.min(2, Math.max(0, parsed.aiTemperature)) : defaults.aiTemperature,
+                aiTopP: (typeof parsed.aiTopP === 'number') ? Math.min(1, Math.max(0, parsed.aiTopP)) : defaults.aiTopP,
+                aiTopK: (typeof parsed.aiTopK === 'number') ? Math.min(128, Math.max(1, Math.floor(parsed.aiTopK))) : defaults.aiTopK,
+                aiEnableThinking: parsed.aiEnableThinking !== undefined ? Boolean(parsed.aiEnableThinking) : defaults.aiEnableThinking,
                 gameTheme: THEME_IDS.includes(parsed.gameTheme) ? parsed.gameTheme : defaults.gameTheme,
             };
         } catch {
@@ -2712,6 +2750,14 @@ class Game {
     _checkZenMilestones() {
         if (this.mode !== MODE.ZEN) return;
         const h = this.hits;
+        if (this.settings.aiCoach && [5, 10, 20, 30, 40, 50].includes(h)) {
+            this._enqueueAiEvent('milestone_hit', { hits: h, mode: this.mode }, {
+                priority: 75,
+                cooldownMs: 2000,
+                dedupeKey: `milestone_${h}`,
+            });
+            return;
+        }
         if (h === 5) {
             this._speak("Awesome! 5 hits! You are doing great!");
         } else if (h === 10) {
@@ -2733,110 +2779,376 @@ class Game {
         try { localStorage.setItem(LS_SETTINGS, JSON.stringify(this.settings)); } catch { /* ignore */ }
     }
 
-    async _checkPromptApiCapability() {
+    _getAriaLanguage() {
+        return this.settings.voiceLanguage || 'zh-HK';
+    }
+
+    _enqueueAiEvent(eventType, payload = {}, options = {}) {
+        if (!this.settings.aiCoach) return;
+
+        const now = performance.now();
+        const dedupeKey = options.dedupeKey || eventType;
+        const cooldownMs = options.cooldownMs ?? 15000;
+        const priority = options.priority ?? 50;
+        const lastTs = this.aiEventCooldownMap?.get(dedupeKey) ?? -Infinity;
+        if (now - lastTs < cooldownMs) return;
+
+        if (!this.aiEventQueue) this.aiEventQueue = [];
+        this.aiEventQueue.push({
+            type: eventType,
+            payload,
+            priority,
+            dedupeKey,
+            queuedAt: now,
+        });
+        this.aiEventCooldownMap.set(dedupeKey, now);
+
+        if (this.aiEventQueue.length > 10) {
+            this.aiEventQueue.sort((a, b) => b.priority - a.priority || b.queuedAt - a.queuedAt);
+            this.aiEventQueue = this.aiEventQueue.slice(0, 10);
+        }
+    }
+
+    _flushAiEventQueue() {
+        if (!this.settings.aiCoach || this._aiGenerationInFlight || !this.aiPromptSession) return;
+        if (!this.aiEventQueue || this.aiEventQueue.length === 0) return;
+
+        const now = performance.now();
+        const staleMs = 12000;
+        this.aiEventQueue = this.aiEventQueue.filter(item => (now - item.queuedAt) <= staleMs);
+        if (this.aiEventQueue.length === 0) return;
+
+        this.aiEventQueue.sort((a, b) => b.priority - a.priority || a.queuedAt - b.queuedAt);
+        const nextEvent = this.aiEventQueue.shift();
+        const prompt = this._getLocalizedAiPromptContext(nextEvent.type, nextEvent.payload);
+        this._triggerAiTherapistPrompt(prompt).catch(err => this._updateAiSubtitle(`Aria error: ${err.message}`));
+    }
+
+    _getLiteRtCacheSizeHints() {
+        try {
+            const raw = localStorage.getItem('eyeAimArena_litert_cache_sizes');
+            if (!raw) return {};
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch {
+            return {};
+        }
+    }
+
+    _setLiteRtCacheSizeHint(modelPath, bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return;
+        const hints = this._getLiteRtCacheSizeHints();
+        hints[modelPath] = Math.floor(bytes);
+        try {
+            localStorage.setItem('eyeAimArena_litert_cache_sizes', JSON.stringify(hints));
+        } catch {
+            // ignore storage failures
+        }
+    }
+
+    _clearLiteRtCacheSizeHints() {
+        try {
+            localStorage.removeItem('eyeAimArena_litert_cache_sizes');
+        } catch {
+            // ignore storage failures
+        }
+    }
+
+    async _downloadSelectedLiteRtModel() {
+        const statusEl = document.getElementById('promptApiStatus');
+        const modelSelectEl = document.getElementById('aiModelSelect');
+        const modelPath = (modelSelectEl && modelSelectEl.value) ? modelSelectEl.value : (this.settings.aiModelPath || DEFAULT_LITERT_MODEL_PATH);
+        try {
+            if (statusEl) {
+                statusEl.textContent = `Downloading ${this._getLiteRtModelName(modelPath)}...`;
+                statusEl.style.color = '#ffb347';
+            }
+            const cache = await window.caches.open('litertlm-models');
+            const response = await fetch(modelPath, {credentials: 'same-origin'});
+            if (!response.ok || !response.body) {
+                throw new Error(`Download failed (${response.status})`);
+            }
+
+            const contentLength = Number(response.headers.get('content-length') || '0');
+            const [cacheStream, progressStream] = response.body.tee();
+            const headers = {'Content-Type': 'application/octet-stream'};
+            if (Number.isFinite(contentLength) && contentLength > 0) {
+                headers['Content-Length'] = String(contentLength);
+            }
+
+            const cachePutPromise = cache.put(modelPath, new Response(cacheStream, { headers }));
+            const reader = progressStream.getReader();
+            let bytesRead = 0;
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                bytesRead += value ? value.length : 0;
+                if (statusEl) {
+                    if (contentLength > 0) {
+                        const pct = Math.min(100, Math.round((bytesRead / contentLength) * 100));
+                        statusEl.textContent = `Downloading ${this._getLiteRtModelName(modelPath)}... ${pct}% (${(bytesRead / 1e6).toFixed(1)} / ${(contentLength / 1e6).toFixed(1)} MB)`;
+                    } else {
+                        statusEl.textContent = `Downloading ${this._getLiteRtModelName(modelPath)}... ${(bytesRead / 1e6).toFixed(1)} MB`;
+                    }
+                }
+            }
+            await cachePutPromise;
+            this._setLiteRtCacheSizeHint(modelPath, contentLength > 0 ? contentLength : bytesRead);
+            await this._refreshLiteRtCacheStats();
+            if (statusEl) {
+                statusEl.textContent = `🟢 ${this._getLiteRtModelName(modelPath)} downloaded and cached.`;
+                statusEl.style.color = '#00ff88';
+            }
+        } catch (err) {
+            if (statusEl) {
+                statusEl.textContent = `❌ Model download failed: ${err.message}`;
+                statusEl.style.color = '#ff6b6b';
+            }
+            throw err;
+        }
+    }
+
+    _getLiteRtModelName(modelPath) {
+        const model = LITERT_MODELS.find(item => item.path === modelPath);
+        return model ? model.name : 'Custom';
+    }
+
+    _toSamplerType(samplerType, SamplerType) {
+        if (samplerType === 'top_k') return SamplerType.TOP_K;
+        if (samplerType === 'top_p') return SamplerType.TOP_P;
+        return SamplerType.GREEDY;
+    }
+
+    _buildSamplerParams() {
+        const samplerType = this.settings.aiSamplerType || 'greedy';
+        if (samplerType === 'top_k') {
+            return {
+                temperature: this.settings.aiTemperature,
+                k: this.settings.aiTopK,
+            };
+        }
+        if (samplerType === 'top_p') {
+            return {
+                temperature: this.settings.aiTemperature,
+                p: this.settings.aiTopP,
+            };
+        }
+        // Greedy mode requires top-k <= 1 in LiteRT-LM.
+        return {
+            k: 1,
+            p: 1.0,
+            temperature: 0,
+        };
+    }
+
+    async _computeLiteRtCacheTotalBytes() {
+        const cache = await window.caches.open('litertlm-models');
+        const keys = await cache.keys();
+        const sizeHints = this._getLiteRtCacheSizeHints();
+        let totalBytes = 0;
+
+        for (const request of keys) {
+            const response = await cache.match(request);
+            if (!response) continue;
+            const contentLength = Number(response.headers.get('content-length') || '0');
+            if (Number.isFinite(contentLength) && contentLength > 0) {
+                totalBytes += contentLength;
+                continue;
+            }
+            const hintedBytes = Number(sizeHints[request.url] || 0);
+            if (Number.isFinite(hintedBytes) && hintedBytes > 0) {
+                totalBytes += hintedBytes;
+                continue;
+            }
+        }
+        return totalBytes;
+    }
+
+    async _refreshLiteRtCacheStats() {
+        const totalCachedEl = document.getElementById('aiTotalCached');
+        if (!totalCachedEl) return;
+        try {
+            const totalBytes = await this._computeLiteRtCacheTotalBytes();
+            totalCachedEl.textContent = `${(totalBytes / 1e9).toFixed(2)} GB`;
+        } catch (err) {
+            totalCachedEl.textContent = 'N/A';
+        }
+    }
+
+    async _clearLiteRtCache() {
+        const confirmed = confirm('Are you sure you want to delete ALL cached LiteRT-LM models?');
+        if (!confirmed) return;
+
+        const statusEl = document.getElementById('promptApiStatus');
+        if (statusEl) {
+            statusEl.textContent = 'Clearing LiteRT-LM cache...';
+            statusEl.style.color = '#ffb347';
+        }
+
+        await window.caches.delete('litertlm-models');
+        this._clearLiteRtCacheSizeHints();
+        await this._disposeAiPromptSession();
+        await this._refreshLiteRtCacheStats();
+
+        if (statusEl) {
+            statusEl.textContent = '🟢 LiteRT-LM cache cleared.';
+            statusEl.style.color = '#00ff88';
+        }
+    }
+
+    async _getModelInputWithCache(modelPath) {
+        const cache = await window.caches.open('litertlm-models');
+        const cachedResponse = await cache.match(modelPath);
+        if (cachedResponse?.body) {
+            return cachedResponse.body;
+        }
+
+        const response = await fetch(modelPath, { credentials: 'same-origin' });
+        if (!response.ok || !response.body) {
+            throw new Error(`Failed to fetch model: ${modelPath}`);
+        }
+
+        const [loaderStream, cacheStream] = response.body.tee();
+        const contentLength = response.headers.get('content-length');
+        const headers = {'Content-Type': 'application/octet-stream'};
+        if (contentLength) {
+            headers['Content-Length'] = contentLength;
+        }
+        await cache.put(modelPath, new Response(cacheStream, { headers }));
+        const parsedContentLength = Number(contentLength || '0');
+        if (Number.isFinite(parsedContentLength) && parsedContentLength > 0) {
+            this._setLiteRtCacheSizeHint(modelPath, parsedContentLength);
+        }
+        await this._refreshLiteRtCacheStats();
+        return loaderStream;
+    }
+
+    async _checkLiteRtCapability() {
         const statusEl = document.getElementById('promptApiStatus');
         if (!statusEl) return false;
 
-        statusEl.textContent = 'Checking Chrome Built-in AI (Prompt API)...';
+        if (!this.settings.aiCoach) {
+            statusEl.textContent = 'LiteRT-LM is disabled. Enable Aria to run capability checks.';
+            statusEl.style.color = 'var(--yellow)';
+            return false;
+        }
+
+        statusEl.textContent = 'Checking LiteRT-LM capability...';
         statusEl.style.color = 'var(--yellow)';
 
-        if (!window.ai) {
-            statusEl.textContent = '❌ Chrome Built-in AI (window.ai) is undefined. Ensure: 1. You are running in a Secure Context (https:// or localhost, NOT file:/// or http:// IP). 2. On-device AI is enabled under chrome://settings/ai (or flags #prompt-api-for-gemini-nano & #optimization-guide-on-device-model are enabled). 3. If still undefined, close Chrome completely and force-launch from terminal/command prompt with: --enable-features=TranslationAPI,PromptAPI,OptimizationGuideOnDeviceModel --ignore-gpu-blocklist';
+        if (!window.isSecureContext) {
+            statusEl.textContent = '❌ LiteRT-LM requires a secure context (https:// or localhost).';
             statusEl.style.color = '#ff6b6b';
             return false;
         }
 
         try {
-            // Modern API (Chrome 127+) uses languageModel
-            if (window.ai.languageModel) {
-                const capabilities = await window.ai.languageModel.capabilities();
-                if (capabilities.available === 'no') {
-                    statusEl.textContent = '❌ Gemini Nano (Prompt API) supported, but model is not available or downloads are disabled. Toggle "On-device AI" ON under chrome://settings/ai, or check chrome://on-device-internals (enable debug pages first under chrome://chrome-urls if prompted).';
-                    statusEl.style.color = '#ff6b6b';
-                    return false;
-                } else if (capabilities.available === 'after-download') {
-                    statusEl.textContent = '🟢 Supported (Requires model download. Open Chrome DevTools/Settings to trigger download or check chrome://on-device-internals).';
-                    statusEl.style.color = '#ffb347';
-                    return true;
-                } else if (capabilities.available === 'readily') {
-                    statusEl.textContent = '🟢 Built-in AI Active & Ready!';
-                    statusEl.style.color = '#00ff88';
-                    return true;
-                }
-                statusEl.textContent = `🟢 Supported (Status: ${capabilities.available})`;
-                statusEl.style.color = '#00e5ff';
+            if (!navigator.gpu) {
+                statusEl.textContent = '❌ WebGPU is unavailable. LiteRT-LM cannot run on this device/browser.';
+                statusEl.style.color = '#ff6b6b';
+                return false;
+            }
+
+            const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+            if (!adapter) {
+                statusEl.textContent = '❌ WebGPU adapter not found. LiteRT-LM cannot be initialized.';
+                statusEl.style.color = '#ff6b6b';
+                return false;
+            }
+
+            const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+            const deviceMemory = typeof navigator.deviceMemory === 'number' ? navigator.deviceMemory : null;
+            if (isMobile || (deviceMemory !== null && deviceMemory < 6)) {
+                statusEl.textContent = '⚠️ LiteRT-LM is available but this device may be too weak (mobile/low memory). Keep Aria optional.';
+                statusEl.style.color = '#ffb347';
                 return true;
             }
 
-            // Older API uses assistant
-            if (window.ai.assistant) {
-                const capabilities = await window.ai.assistant.capabilities();
-                if (capabilities.available === 'no') {
-                    statusEl.textContent = '❌ Built-in AI supported (old API), but model is not available. Please toggle ON under chrome://settings/ai.';
-                    statusEl.style.color = '#ff6b6b';
-                    return false;
-                } else if (capabilities.available === 'after-download') {
-                    statusEl.textContent = '🟢 Supported (Old API, requires model download).';
-                    statusEl.style.color = '#ffb347';
-                    return true;
-                } else if (capabilities.available === 'readily') {
-                    statusEl.textContent = '🟢 Built-in AI Active & Ready! (Old API)';
-                    statusEl.style.color = '#00ff88';
-                    return true;
-                }
-                statusEl.textContent = `🟢 Supported (Old API, Status: ${capabilities.available})`;
-                statusEl.style.color = '#00e5ff';
-                return true;
-            }
-
-            statusEl.textContent = '❌ window.ai exists, but languageModel and assistant APIs are undefined.';
-            statusEl.style.color = '#ff6b6b';
-            return false;
+            statusEl.textContent = `🟢 LiteRT-LM capability looks good. Model "${this._getLiteRtModelName(this.settings.aiModelPath)}" will initialize on game start.`;
+            statusEl.style.color = '#00ff88';
+            return true;
         } catch (err) {
-            statusEl.textContent = `❌ Error checking Prompt API: ${err.message}`;
+            statusEl.textContent = `❌ Error checking LiteRT-LM capability: ${err.message}`;
             statusEl.style.color = '#ff6b6b';
             return false;
         }
     }
 
     async _initAiPromptSession() {
+        await this._disposeAiPromptSession();
         this.aiPromptSession = null;
-        if (!window.ai) {
-            console.log("window.ai is not supported in this browser. Skipping Prompt API session initialization.");
+        if (!this.settings.aiCoach) {
             return;
+        }
+
+        const statusEl = document.getElementById('promptApiStatus');
+
+        const canRun = await this._checkLiteRtCapability();
+        if (!canRun) {
+            throw new Error('LiteRT-LM capability check failed.');
         }
 
         try {
+            if (statusEl) {
+                statusEl.textContent = 'Loading LiteRT-LM runtime...';
+                statusEl.style.color = '#ffb347';
+            }
+
+            if (!this._liteRtCore) {
+                this._liteRtCore = await import('https://cdn.jsdelivr.net/npm/@litert-lm/core/+esm');
+            }
+            const { Engine, SamplerType } = this._liteRtCore;
             const sysPrompt = this.settings.aiSystemPrompt || "You are Aria, a friendly pediatric therapist. Speak in a warm, encouraging voice. Use short, simple sentences.";
-            if (window.ai.languageModel) {
-                const capabilities = await window.ai.languageModel.capabilities();
-                if (capabilities.available !== 'no') {
-                    this.aiPromptSession = await window.ai.languageModel.create({
-                        systemPrompt: sysPrompt
-                    });
-                    console.log("Successfully initialized Gemini Nano session via languageModel with system prompt:", sysPrompt);
-                }
-            } else if (window.ai.assistant) {
-                const capabilities = await window.ai.assistant.capabilities();
-                if (capabilities.available !== 'no') {
-                    this.aiPromptSession = await window.ai.assistant.create({
-                        systemPrompt: sysPrompt
-                    });
-                    console.log("Successfully initialized Gemini Nano session via assistant with system prompt:", sysPrompt);
-                }
+            const modelPath = this.settings.aiModelPath || DEFAULT_LITERT_MODEL_PATH;
+            const modelInput = await this._getModelInputWithCache(modelPath);
+
+            if (statusEl) {
+                statusEl.textContent = 'Initializing LiteRT-LM model...';
+                statusEl.style.color = '#ffb347';
+            }
+
+            this.aiEngine = await Engine.create({
+                model: modelInput,
+                mainExecutorSettings: {
+                    maxNumTokens: this.settings.aiContextLength || 4096,
+                },
+            });
+            this.aiPromptSession = await this.aiEngine.createConversation({
+                sessionConfig: {
+                    maxOutputTokens: this.settings.aiMaxOutputTokens || 2048,
+                    samplerParams: {
+                        type: this._toSamplerType(this.settings.aiSamplerType, SamplerType),
+                        ...this._buildSamplerParams(),
+                    },
+                },
+                preface: {
+                    messages: [
+                        { role: 'system', content: sysPrompt },
+                    ],
+                    extra_context: {
+                        enable_thinking: this.settings.aiEnableThinking,
+                    },
+                },
+            });
+
+            if (statusEl) {
+                statusEl.textContent = `🟢 LiteRT-LM ready (${this._getLiteRtModelName(modelPath)}).`;
+                statusEl.style.color = '#00ff88';
             }
         } catch (err) {
-            console.warn("Failed to create Built-in AI session:", err);
+            if (statusEl) {
+                statusEl.textContent = `❌ Failed to initialize LiteRT-LM: ${err.message}`;
+                statusEl.style.color = '#ff6b6b';
+            }
+            console.error('Failed to initialize LiteRT-LM session:', err);
             this.aiPromptSession = null;
+            throw err;
         }
     }
 
-    async _triggerAiTherapistPrompt(userPrompt, fallbackMsg) {
+    async _triggerAiTherapistPrompt(userPrompt) {
         if (!this.aiPromptSession) {
-            // No local LLM, speak fallback message
-            this._speak(fallbackMsg);
-            this._updateAiSubtitle(fallbackMsg);
-            return;
+            throw new Error('LiteRT-LM conversation is not initialized.');
         }
 
         // Show a visual "thinking..." indicator in the subtitle box
@@ -2849,8 +3161,18 @@ class Game {
         this._updateAiSubtitle(thinkingMsg);
 
         try {
-            console.log("Prompting Built-in AI with user prompt:", userPrompt);
-            let response = await this.aiPromptSession.prompt(userPrompt);
+            if (this._aiGenerationInFlight) {
+                return;
+            }
+            this._aiGenerationInFlight = true;
+            console.log("Prompting LiteRT-LM with user prompt:", userPrompt);
+            const result = await this.aiPromptSession.sendMessage(userPrompt);
+            let response = Array.isArray(result?.content)
+                ? result.content
+                    .filter(item => item && item.type === 'text' && typeof item.text === 'string')
+                    .map(item => item.text)
+                    .join(' ')
+                : '';
             response = response.trim();
             
             // Clean up any markdown, quotes, backticks or weird prefixes that LLMs sometimes generate
@@ -2860,22 +3182,32 @@ class Game {
             response = response.replace(/^(Sure|Of course|Here is a|Okay)[^:]*:\s*/i, ''); // strip LLM pleasantries
 
             if (!response) {
-                throw new Error("Empty response received from local LLM");
+                throw new Error("Empty response received from LiteRT-LM");
             }
 
-            console.log("Built-in AI Response:", response);
+            console.log("LiteRT-LM Response:", response);
             this._speak(response);
             this._updateAiSubtitle(response);
         } catch (err) {
-            console.warn("Error running local LLM prompt, falling back to rule-based speech:", err);
-            // Fallback to our robust rule-based message
-            this._speak(fallbackMsg);
-            this._updateAiSubtitle(fallbackMsg);
+            this._updateAiSubtitle(`Aria error: ${err.message}`);
+            console.error('Error running LiteRT-LM prompt:', err);
+            throw err;
+        } finally {
+            this._aiGenerationInFlight = false;
         }
     }
 
-    _getLocalizedAiPromptContext(scenarioKey) {
-        const lang = this.settings.voiceLanguage || 'zh-HK';
+    async _disposeAiPromptSession() {
+        this.aiPromptSession = null;
+        if (this.aiEngine) {
+            const engine = this.aiEngine;
+            this.aiEngine = null;
+            await engine.delete();
+        }
+    }
+
+    _getLocalizedAiPromptContext(eventType, payload = {}) {
+        const lang = this._getAriaLanguage();
         let context = "";
 
         if (lang === 'zh-HK') {
@@ -2887,17 +3219,31 @@ class Game {
         }
 
         let scenario = "";
-        if (scenarioKey === 'greeting') {
-            scenario = "Scenario: We are starting a new eye tracking rehabilitation exercise session. Greet the child and say let's do our best today.";
-        } else if (scenarioKey === 'tremor') {
-            scenario = "Scenario: The child's eye/neck tracking is slightly jittery. Explain that we detected a little wobble and have turned on our special 'steady filter' (tremor stabilizer) to help them aim better.";
-        } else if (scenarioKey === 'struggling') {
-            scenario = "Scenario: The child missed 2 targets in a row. Encourage them and mention that we enlarged the targets to 1.6x size to make them easier to hit.";
-        } else if (scenarioKey === 'success') {
-            scenario = "Scenario: The child got 6 hits in a row with perfect focus. Praise their amazing focus and mention we are setting the targets back to standard size for a fun challenge.";
+        if (eventType === 'session_start') {
+            scenario = "Event: session_start. Welcome the child to begin the training round.";
+        } else if (eventType === 'focus_jitter_high') {
+            scenario = "Event: focus_jitter_high. Explain we enabled stronger stabilization to help aiming.";
+        } else if (eventType === 'miss_streak') {
+            scenario = "Event: miss_streak. Child is struggling; provide reassurance and mention easier target settings.";
+        } else if (eventType === 'hit_streak') {
+            scenario = "Event: hit_streak. Praise focus and offer challenge encouragement.";
+        } else if (eventType === 'milestone_hit') {
+            scenario = "Event: milestone_hit. Celebrate progress warmly and briefly.";
+        } else if (eventType === 'time_remaining') {
+            scenario = "Event: time_remaining. Give calm urgency and encouragement.";
+        } else {
+            scenario = "Event: generic_status. Encourage and guide the player calmly.";
         }
 
-        return `${context}\n\n${scenario}`;
+        const payloadJson = JSON.stringify(payload);
+        return `${context}
+
+You are an event-driven game coach, not a chat partner. The player does not send direct chat.
+Speak only one short coaching line for this event.
+Event type: ${eventType}
+Event payload: ${payloadJson}
+
+${scenario}`;
     }
 
     _getAimAssistBuffer() {
@@ -3109,7 +3455,7 @@ class Game {
 
         const aiCoachEl = document.getElementById('aiCoachCheckbox');
         if (aiCoachEl) {
-            aiCoachEl.checked = this.settings.aiCoach !== undefined ? this.settings.aiCoach : true;
+            aiCoachEl.checked = this.settings.aiCoach !== undefined ? this.settings.aiCoach : false;
             const personalizationGroup = document.getElementById('aiPersonalizationGroup');
             if (personalizationGroup) {
                 personalizationGroup.style.display = aiCoachEl.checked ? 'block' : 'none';
@@ -3120,8 +3466,27 @@ class Game {
         if (aiSystemPromptEl) {
             aiSystemPromptEl.value = this.settings.aiSystemPrompt !== undefined ? this.settings.aiSystemPrompt : (this._defaultSettings().aiSystemPrompt || '');
         }
+        const aiModelSelectEl = document.getElementById('aiModelSelect');
+        if (aiModelSelectEl) {
+            aiModelSelectEl.value = this.settings.aiModelPath || DEFAULT_LITERT_MODEL_PATH;
+        }
+        const aiContextLengthEl = document.getElementById('aiContextLengthInput');
+        if (aiContextLengthEl) aiContextLengthEl.value = String(this.settings.aiContextLength || 4096);
+        const aiMaxGenEl = document.getElementById('aiMaxGenInput');
+        if (aiMaxGenEl) aiMaxGenEl.value = String(this.settings.aiMaxOutputTokens || 2048);
+        const aiSamplerEl = document.getElementById('aiSamplerSelect');
+        if (aiSamplerEl) aiSamplerEl.value = this.settings.aiSamplerType || 'greedy';
+        const aiTempEl = document.getElementById('aiTempInput');
+        if (aiTempEl) aiTempEl.value = String(this.settings.aiTemperature ?? 1.0);
+        const aiTopPEl = document.getElementById('aiTopPInput');
+        if (aiTopPEl) aiTopPEl.value = String(this.settings.aiTopP ?? 0.95);
+        const aiTopKEl = document.getElementById('aiTopKInput');
+        if (aiTopKEl) aiTopKEl.value = String(this.settings.aiTopK ?? 64);
+        const aiThinkingEl = document.getElementById('aiThinkingCheckbox');
+        if (aiThinkingEl) aiThinkingEl.checked = this.settings.aiEnableThinking !== false;
+        await this._refreshLiteRtCacheStats();
 
-        this._checkPromptApiCapability();
+        this._checkLiteRtCapability();
 
         await this._refreshCameraList();
         this._showScreen('settingsScreen');
@@ -3527,10 +3892,38 @@ class Game {
             }
         });
 
-        document.getElementById('aiCoachCheckbox')?.addEventListener('change', (e) => {
+        document.getElementById('aiCoachCheckbox')?.addEventListener('change', async (e) => {
             const personalizationGroup = document.getElementById('aiPersonalizationGroup');
             if (personalizationGroup) {
                 personalizationGroup.style.display = e.target.checked ? 'block' : 'none';
+            }
+            this.settings.aiCoach = Boolean(e.target.checked);
+            if (this.settings.aiCoach) {
+                await this._checkLiteRtCapability();
+            } else {
+                const statusEl = document.getElementById('promptApiStatus');
+                if (statusEl) {
+                    statusEl.textContent = 'LiteRT-LM is disabled. Enable Aria to run capability checks.';
+                    statusEl.style.color = 'var(--yellow)';
+                }
+            }
+        });
+        document.getElementById('aiClearCacheBtn')?.addEventListener('click', async () => {
+            try {
+                await this._clearLiteRtCache();
+            } catch (err) {
+                const statusEl = document.getElementById('promptApiStatus');
+                if (statusEl) {
+                    statusEl.textContent = `❌ Failed to clear LiteRT-LM cache: ${err.message}`;
+                    statusEl.style.color = '#ff6b6b';
+                }
+            }
+        });
+        document.getElementById('aiDownloadModelBtn')?.addEventListener('click', async () => {
+            try {
+                await this._downloadSelectedLiteRtModel();
+            } catch (err) {
+                // status is already updated in downloader
             }
         });
 
@@ -3552,7 +3945,15 @@ class Game {
             const calibrationPointsEl = document.getElementById('calibrationPointsSelect');
             const aiCoachEl = document.getElementById('aiCoachCheckbox');
             const aiSystemPromptEl = document.getElementById('aiSystemPrompt');
-            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !gameThemeEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !aiCoachEl || !aiSystemPromptEl) {
+            const aiModelSelectEl = document.getElementById('aiModelSelect');
+            const aiContextLengthEl = document.getElementById('aiContextLengthInput');
+            const aiMaxGenEl = document.getElementById('aiMaxGenInput');
+            const aiSamplerEl = document.getElementById('aiSamplerSelect');
+            const aiTempEl = document.getElementById('aiTempInput');
+            const aiTopPEl = document.getElementById('aiTopPInput');
+            const aiTopKEl = document.getElementById('aiTopKInput');
+            const aiThinkingEl = document.getElementById('aiThinkingCheckbox');
+            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !gameThemeEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !aiCoachEl || !aiSystemPromptEl || !aiModelSelectEl || !aiContextLengthEl || !aiMaxGenEl || !aiSamplerEl || !aiTempEl || !aiTopPEl || !aiTopKEl || !aiThinkingEl) {
                 this._showError('Settings controls unavailable.', 'Some settings controls are missing from the page. Please reload and try again.');
                 return;
             }
@@ -3574,6 +3975,14 @@ class Game {
             const calibrationPoints = calibrationPointsEl.value;
             const aiCoach = aiCoachEl.checked;
             const aiSystemPrompt = aiSystemPromptEl.value;
+            const aiModelPath = aiModelSelectEl.value;
+            const aiContextLength = Math.max(256, parseInt(aiContextLengthEl.value, 10) || 4096);
+            const aiMaxOutputTokens = Math.max(128, parseInt(aiMaxGenEl.value, 10) || 2048);
+            const aiSamplerType = aiSamplerEl.value;
+            const aiTemperature = Math.min(2, Math.max(0, parseFloat(aiTempEl.value) || 1.0));
+            const aiTopP = Math.min(1, Math.max(0, parseFloat(aiTopPEl.value) || 0.95));
+            const aiTopK = Math.min(128, Math.max(1, parseInt(aiTopKEl.value, 10) || 64));
+            const aiEnableThinking = aiThinkingEl.checked;
 
             // New settings
             const gazeDwellSlider = document.getElementById('gazeDwellSlider');
@@ -3611,6 +4020,14 @@ class Game {
                 this.settings.calibrationPoints = calibrationPoints;
                 this.settings.aiCoach = aiCoach;
                 this.settings.aiSystemPrompt = aiSystemPrompt;
+                this.settings.aiModelPath = aiModelPath;
+                this.settings.aiContextLength = aiContextLength;
+                this.settings.aiMaxOutputTokens = aiMaxOutputTokens;
+                this.settings.aiSamplerType = ['greedy', 'top_k', 'top_p'].includes(aiSamplerType) ? aiSamplerType : 'greedy';
+                this.settings.aiTemperature = aiTemperature;
+                this.settings.aiTopP = aiTopP;
+                this.settings.aiTopK = aiTopK;
+                this.settings.aiEnableThinking = aiEnableThinking;
                 this.settings.cameraDeviceId = this.currentCameraDeviceId || cameraId || '';
                 // New settings
                 this.settings.gazeDwellMs = gazeDwellMs;
@@ -3627,6 +4044,7 @@ class Game {
                     this._bgAudio.muted  = audioMuted;
                     this._bgAudio.loop   = audioLoop;
                 }
+                await this._disposeAiPromptSession();
                 this._saveSettings();
                 this._updateGazeAlpha();
                 await this._updateTrackingMode();
@@ -3780,6 +4198,13 @@ class Game {
             const keepCameraId = this.settings.cameraDeviceId;
             Object.assign(this.settings, defaults);
             this.settings.cameraDeviceId = keepCameraId;
+            this._applyTheme(this.settings.gameTheme || 'default-theme', false);
+            if (this._bgAudio) {
+                this._bgAudio.volume = Math.min(1, Math.max(0, this.settings.audioVolume ?? 0.7));
+                this._bgAudio.muted = Boolean(this.settings.audioMuted);
+                this._bgAudio.loop = this.settings.audioLoop !== false;
+            }
+            await this._disposeAiPromptSession();
             this._saveSettings();
             this._updateGazeAlpha();
             try {
@@ -3800,6 +4225,8 @@ class Game {
             this._hideAllScreens();
             this._startGame(this.mode);
         });
+        document.getElementById('sessionStartGameBtn')?.addEventListener('click',
+            () => this._goToMenu());
         document.getElementById('sessionMenuBtn')?.addEventListener('click',
             () => this._goToMenu());
         document.getElementById('sessionHeatmapToggle')?.addEventListener('change', (e) => {
