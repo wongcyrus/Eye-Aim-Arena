@@ -4093,40 +4093,51 @@ ${scenario}`;
         document.getElementById('gameThemeSelect')?.addEventListener('change', (e) => {
             this._applyTheme(e.target.value, false);
         });
-        document.getElementById('themeTransitionMsSlider')?.addEventListener('input', (e) => {
-            const val = Math.min(420, Math.max(80, parseInt(e.target.value, 10) || 220));
-            this.settings.themeTransitionMs = val;
-            const label = document.getElementById('themeTransitionMsLabel');
-            if (label) label.textContent = `${val}ms`;
-            this._applyVisualTransitionSettings();
-        });
-        document.getElementById('itemTransitionMsSlider')?.addEventListener('input', (e) => {
-            const val = Math.min(400, Math.max(0, parseInt(e.target.value, 10) || 180));
-            this.settings.itemTransitionMs = val;
-            const label = document.getElementById('itemTransitionMsLabel');
-            if (label) label.textContent = `${val}ms`;
-            this._applyVisualTransitionSettings();
-        });
+        const bindRangeValueLabel = (sliderId, labelId, formatter, onValue) => {
+            const slider = document.getElementById(sliderId);
+            const label = document.getElementById(labelId);
+            if (!slider || !label) return;
 
-        // Live label updates for range sliders
-        document.getElementById('gazeDwellSlider')?.addEventListener('input', (e) => {
-            const label = document.getElementById('dwellTimeLabel');
-            if (label) label.textContent = _formatSeconds(parseInt(e.target.value));
-        });
-        document.getElementById('roundDurationSlider')?.addEventListener('input', (e) => {
-            const label = document.getElementById('roundDurationLabel');
-            if (label) label.textContent = `${e.target.value}s`;
-        });
-        document.getElementById('gracePeriodSlider')?.addEventListener('input', (e) => {
-            const label = document.getElementById('gracePeriodLabel');
-            if (label) label.textContent = `${e.target.value}s`;
-        });
-        document.getElementById('bgMusicVolumeSlider')?.addEventListener('input', (e) => {
-            const label = document.getElementById('bgMusicVolumeLabel');
-            if (label) label.textContent = `${e.target.value}%`;
-            // Live volume preview
-            if (this._bgAudio) this._bgAudio.volume = parseInt(e.target.value) / 100;
-        });
+            const update = () => {
+                const raw = Number(slider.value);
+                if (!Number.isFinite(raw)) return;
+                label.textContent = formatter(raw);
+                if (onValue) onValue(raw);
+            };
+
+            slider.addEventListener('input', update);
+            slider.addEventListener('change', update);
+        };
+
+        bindRangeValueLabel(
+            'themeTransitionMsSlider',
+            'themeTransitionMsLabel',
+            (val) => `${Math.min(420, Math.max(80, Math.floor(val)))}ms`,
+            (val) => {
+                this.settings.themeTransitionMs = Math.min(420, Math.max(80, Math.floor(val)));
+                this._applyVisualTransitionSettings();
+            },
+        );
+        bindRangeValueLabel(
+            'itemTransitionMsSlider',
+            'itemTransitionMsLabel',
+            (val) => `${Math.min(400, Math.max(0, Math.floor(val)))}ms`,
+            (val) => {
+                this.settings.itemTransitionMs = Math.min(400, Math.max(0, Math.floor(val)));
+                this._applyVisualTransitionSettings();
+            },
+        );
+        bindRangeValueLabel('gazeDwellSlider', 'dwellTimeLabel', (val) => _formatSeconds(Math.floor(val)));
+        bindRangeValueLabel('roundDurationSlider', 'roundDurationLabel', (val) => `${Math.floor(val)}s`);
+        bindRangeValueLabel('gracePeriodSlider', 'gracePeriodLabel', (val) => `${Math.floor(val)}s`);
+        bindRangeValueLabel(
+            'bgMusicVolumeSlider',
+            'bgMusicVolumeLabel',
+            (val) => `${Math.floor(val)}%`,
+            (val) => {
+                if (this._bgAudio) this._bgAudio.volume = Math.min(100, Math.max(0, val)) / 100;
+            },
+        );
 
         // Custom target image upload
         document.getElementById('targetImageUpload')?.addEventListener('change', async (e) => {
