@@ -87,7 +87,7 @@ The game features **Aria**, an integrated AI co-pilot designed to act as an adap
   - LiteRT-LM combines this persona with real-time gameplay scenarios (e.g., target enlargement, tremor filter engagement) to generate completely unique, encouraging spoken words.
 - **Colloquial Multi-Language Generation**: Synthesizes natural, friendly, colloquial sentences tailored specifically to the user's selected language: **Cantonese (廣東話)**, **Mandarin (普通話)**, or **English**.
 - **Explicit Opt-In for Performance Safety**: Aria AI is **OFF by default** and must be enabled manually in Settings because not all devices (especially mobile) have enough compute for local LLM inference.
-- **LiteRT-LM Inference Controls in Settings**: Model Selection (Google Gemma 3n E2B / E4B), **Download Selected Model** button, Total Cached size + Clear All, Context Length, Max Gen, Sampler (Greedy / Top-K / Top-P), Temp, Top-P, Top-K, and Thinking toggle.
+- **LiteRT-LM Inference Controls in Settings**: Model Selection (Gemma 4 E2B / E4B from Hugging Face / litert-community), **Download Selected Model** button, Total Cached size + Clear All, Context Length, Max Gen, Sampler (Greedy / Top-K / Top-P), Temp, Top-P, Top-K, and Thinking toggle.
 - **Event-Driven Aria Dialogue**: Aria no longer depends on user chat input; it speaks from structured gameplay events (session start, streaks, milestones, jitter alerts, and time-remaining events) to keep coaching continuous.
 
 #### 🔧 How to Enable Aria LiteRT-LM
@@ -232,7 +232,7 @@ Access the **⚙️ Settings** panel on the main menu to customize the tracking 
     - Add **tone style**: “cheerful”, “calm”, “energetic”, or “gentle”.
     - Add **response constraints**: short sentences, no markdown, no prefixes.
 - **Model Selection** (`aiModelSelect`):  
-  Choose LiteRT-LM model (Google Gemma 3n E2B / E4B).
+  Choose LiteRT-LM model (Gemma 4 E2B / E4B from Hugging Face / litert-community).
 - **Download Selected Model** (`aiDownloadModelBtn`):  
   Pre-download selected model into browser cache.
 - **Total Cached / Clear All** (`aiTotalCached`, `aiClearCacheBtn`):  

@@ -54,12 +54,12 @@ const THEME_IDS = ['default-theme', 'cvi-black-white', 'cvi-blue-green'];
 const EYE_SAMPLE_INTERVAL_MS = 33;
 const LITERT_MODELS = Object.freeze([
     {
-        name: 'Gemma 3n E2B (Google)',
-        path: 'https://huggingface.co/google/gemma-3n-E2B-it-litert-lm/resolve/main/gemma-3n-E2B-it-int4-Web.litertlm',
+        name: 'Gemma 4 E2B (Hugging Face / litert-community)',
+        path: 'https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-web.litertlm',
     },
     {
-        name: 'Gemma 3n E4B (Google)',
-        path: 'https://huggingface.co/google/gemma-3n-E4B-it-litert-lm/resolve/main/gemma-3n-E4B-it-int4-Web.litertlm',
+        name: 'Gemma 4 E4B (Hugging Face / litert-community)',
+        path: 'https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-web.litertlm',
     },
 ]);
 const DEFAULT_LITERT_MODEL_PATH = LITERT_MODELS[0].path;

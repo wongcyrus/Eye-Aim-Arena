@@ -235,11 +235,11 @@
                         <div style="margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                             <label for="aiModelSelect" style="font-size: 0.78rem; color: #00e5ff; margin: 0;">Model Selection</label>
                             <select id="aiModelSelect" style="flex: 1; min-width: 0;">
-                                <option value="https://huggingface.co/google/gemma-3n-E2B-it-litert-lm/resolve/main/gemma-3n-E2B-it-int4-Web.litertlm">Gemma 3n E2B (Google)</option>
-                                <option value="https://huggingface.co/google/gemma-3n-E4B-it-litert-lm/resolve/main/gemma-3n-E4B-it-int4-Web.litertlm">Gemma 3n E4B (Google)</option>
+                                <option value="https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-web.litertlm">Gemma 4 E2B (Hugging Face / litert-community)</option>
+                                <option value="https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-web.litertlm">Gemma 4 E4B (Hugging Face / litert-community)</option>
                             </select>
                         </div>
-                        <p class="settings-hint">Model files are loaded from Hugging Face Google model repos.</p>
+                        <p class="settings-hint">Model files are loaded from Hugging Face's public litert-community repos.</p>
                         <button id="aiDownloadModelBtn" type="button" style="margin-top: 6px; width: 100%; border: 1px solid var(--teal); background: rgba(0, 201, 158, 0.08); color: #fff; border-radius: 6px; padding: 7px 10px; cursor: pointer;">Download Selected Model</button>
                         <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; color: var(--text-muted);">
                             <span>Total Cached: <b id="aiTotalCached" style="color: var(--teal); font-family: ui-monospace, monospace;">0.00 GB</b></span>
