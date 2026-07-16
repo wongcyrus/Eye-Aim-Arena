@@ -668,6 +668,7 @@ class Game {
         this.audio    = new GameAudio();
         this.settings = this._loadSettings();
         this._applyTheme(this.settings.gameTheme || 'default-theme', false);
+        this._applyVisualTransitionSettings();
         this._updateGazeAlpha();
         this.availableCameras = [];
         this.currentCameraDeviceId = this.settings.cameraDeviceId || '';
@@ -2308,6 +2309,8 @@ class Game {
             aiTopK: 64,
             aiEnableThinking: false,
             gameTheme: 'default-theme',
+            themeTransitionMs: 220,
+            itemTransitionMs: 180,
         };
     }
 
@@ -2351,6 +2354,8 @@ class Game {
                 aiTopK: (typeof parsed.aiTopK === 'number') ? Math.min(128, Math.max(1, Math.floor(parsed.aiTopK))) : defaults.aiTopK,
                 aiEnableThinking: parsed.aiEnableThinking !== undefined ? Boolean(parsed.aiEnableThinking) : defaults.aiEnableThinking,
                 gameTheme: THEME_IDS.includes(parsed.gameTheme) ? parsed.gameTheme : defaults.gameTheme,
+                themeTransitionMs: (typeof parsed.themeTransitionMs === 'number') ? Math.min(420, Math.max(80, Math.floor(parsed.themeTransitionMs))) : defaults.themeTransitionMs,
+                itemTransitionMs: (typeof parsed.itemTransitionMs === 'number') ? Math.min(400, Math.max(0, Math.floor(parsed.itemTransitionMs))) : defaults.itemTransitionMs,
             };
         } catch {
             return defaults;
@@ -2379,6 +2384,14 @@ class Game {
         document.body.dataset.gameTheme = themeId;
         this.settings.gameTheme = themeId;
         if (persist) this._saveSettings();
+    }
+
+    _applyVisualTransitionSettings() {
+        const root = document.documentElement;
+        const themeTransitionMs = Math.min(420, Math.max(80, Math.floor(this.settings.themeTransitionMs ?? 220)));
+        const itemTransitionMs = Math.min(400, Math.max(0, Math.floor(this.settings.itemTransitionMs ?? 180)));
+        root.style.setProperty('--theme-transition-ms', `${themeTransitionMs}ms`);
+        root.style.setProperty('--item-transition-ms', `${itemTransitionMs}ms`);
     }
 
     _toggleThemeFromEvent(event) {
@@ -3399,6 +3412,16 @@ ${scenario}`;
         if (targetThemeEl) targetThemeEl.value = this.settings.targetTheme || 'bubbles';
         const gameThemeEl = document.getElementById('gameThemeSelect');
         if (gameThemeEl) gameThemeEl.value = this.settings.gameTheme || 'default-theme';
+        const themeTransitionMsEl = document.getElementById('themeTransitionMsSlider');
+        const itemTransitionMsEl = document.getElementById('itemTransitionMsSlider');
+        const themeTransitionMsLabelEl = document.getElementById('themeTransitionMsLabel');
+        const itemTransitionMsLabelEl = document.getElementById('itemTransitionMsLabel');
+        const themeTransitionMs = this.settings.themeTransitionMs ?? 220;
+        const itemTransitionMs = this.settings.itemTransitionMs ?? 180;
+        if (themeTransitionMsEl) themeTransitionMsEl.value = String(themeTransitionMs);
+        if (itemTransitionMsEl) itemTransitionMsEl.value = String(itemTransitionMs);
+        if (themeTransitionMsLabelEl) themeTransitionMsLabelEl.textContent = `${themeTransitionMs}ms`;
+        if (itemTransitionMsLabelEl) itemTransitionMsLabelEl.textContent = `${itemTransitionMs}ms`;
 
         const voiceGuidanceEl = document.getElementById('voiceGuidanceCheckbox');
         if (voiceGuidanceEl) voiceGuidanceEl.checked = this.settings.voiceGuidance !== undefined ? this.settings.voiceGuidance : true;
@@ -3506,6 +3529,7 @@ ${scenario}`;
         if (cancelled && this._settingsBackup) {
             this.settings = { ...this._settingsBackup };
             this._applyTheme(this.settings.gameTheme || 'default-theme', false);
+            this._applyVisualTransitionSettings();
             try {
                 await this._updateTrackingMode();
             } catch (err) {
@@ -3940,6 +3964,8 @@ ${scenario}`;
             const gazeSensitivityEl = document.getElementById('gazeSensitivitySelect');
             const targetThemeEl = document.getElementById('targetThemeSelect');
             const gameThemeEl = document.getElementById('gameThemeSelect');
+            const themeTransitionMsEl = document.getElementById('themeTransitionMsSlider');
+            const itemTransitionMsEl = document.getElementById('itemTransitionMsSlider');
             const voiceGuidanceEl = document.getElementById('voiceGuidanceCheckbox');
             const voiceLanguageEl = document.getElementById('voiceLanguageSelect');
             const calibrationPointsEl = document.getElementById('calibrationPointsSelect');
@@ -3953,7 +3979,7 @@ ${scenario}`;
             const aiTopPEl = document.getElementById('aiTopPInput');
             const aiTopKEl = document.getElementById('aiTopKInput');
             const aiThinkingEl = document.getElementById('aiThinkingCheckbox');
-            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !gameThemeEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !aiCoachEl || !aiSystemPromptEl || !aiModelSelectEl || !aiContextLengthEl || !aiMaxGenEl || !aiSamplerEl || !aiTempEl || !aiTopPEl || !aiTopKEl || !aiThinkingEl) {
+            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !gameThemeEl || !themeTransitionMsEl || !itemTransitionMsEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !aiCoachEl || !aiSystemPromptEl || !aiModelSelectEl || !aiContextLengthEl || !aiMaxGenEl || !aiSamplerEl || !aiTempEl || !aiTopPEl || !aiTopKEl || !aiThinkingEl) {
                 this._showError('Settings controls unavailable.', 'Some settings controls are missing from the page. Please reload and try again.');
                 return;
             }
@@ -3970,6 +3996,8 @@ ${scenario}`;
             const gazeSensitivity = gazeSensitivityEl.value;
             const targetTheme = targetThemeEl.value;
             const gameTheme = gameThemeEl.value;
+            const themeTransitionMs = Math.min(420, Math.max(80, parseInt(themeTransitionMsEl.value, 10) || 220));
+            const itemTransitionMs = Math.min(400, Math.max(0, parseInt(itemTransitionMsEl.value, 10) || 180));
             const voiceGuidance = voiceGuidanceEl.checked;
             const voiceLanguage = voiceLanguageEl.value;
             const calibrationPoints = calibrationPointsEl.value;
@@ -4015,6 +4043,9 @@ ${scenario}`;
                 this.settings.gazeSensitivity = gazeSensitivity;
                 this.settings.targetTheme = targetTheme;
                 this._applyTheme(gameTheme, false);
+                this.settings.themeTransitionMs = themeTransitionMs;
+                this.settings.itemTransitionMs = itemTransitionMs;
+                this._applyVisualTransitionSettings();
                 this.settings.voiceGuidance = voiceGuidance;
                 this.settings.voiceLanguage = voiceLanguage;
                 this.settings.calibrationPoints = calibrationPoints;
@@ -4061,6 +4092,20 @@ ${scenario}`;
         });
         document.getElementById('gameThemeSelect')?.addEventListener('change', (e) => {
             this._applyTheme(e.target.value, false);
+        });
+        document.getElementById('themeTransitionMsSlider')?.addEventListener('input', (e) => {
+            const val = Math.min(420, Math.max(80, parseInt(e.target.value, 10) || 220));
+            this.settings.themeTransitionMs = val;
+            const label = document.getElementById('themeTransitionMsLabel');
+            if (label) label.textContent = `${val}ms`;
+            this._applyVisualTransitionSettings();
+        });
+        document.getElementById('itemTransitionMsSlider')?.addEventListener('input', (e) => {
+            const val = Math.min(400, Math.max(0, parseInt(e.target.value, 10) || 180));
+            this.settings.itemTransitionMs = val;
+            const label = document.getElementById('itemTransitionMsLabel');
+            if (label) label.textContent = `${val}ms`;
+            this._applyVisualTransitionSettings();
         });
 
         // Live label updates for range sliders
@@ -4199,6 +4244,7 @@ ${scenario}`;
             Object.assign(this.settings, defaults);
             this.settings.cameraDeviceId = keepCameraId;
             this._applyTheme(this.settings.gameTheme || 'default-theme', false);
+            this._applyVisualTransitionSettings();
             if (this._bgAudio) {
                 this._bgAudio.volume = Math.min(1, Math.max(0, this.settings.audioVolume ?? 0.7));
                 this._bgAudio.muted = Boolean(this.settings.audioMuted);

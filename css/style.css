@@ -17,6 +17,9 @@
     --red: #ff4444;
     --theme-canvas-filter: none;
     --theme-ui-filter: none;
+    --theme-transition-ms: 220ms;
+    --item-transition-ms: 180ms;
+    --theme-transition-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 body[data-game-theme='default-theme'] {
@@ -57,6 +60,8 @@ html, body {
     background: var(--bg);
     font-family: 'Segoe UI', 'Arial', sans-serif;
     color: var(--text);
+    transition: background-color var(--theme-transition-ms) var(--theme-transition-easing),
+                color var(--item-transition-ms) var(--theme-transition-easing);
 }
 
 /* ── Canvas ───────────────────────────────── */
@@ -68,7 +73,7 @@ html, body {
     display: block;
     cursor: none;
     filter: var(--theme-canvas-filter);
-    transition: filter 90ms linear;
+    transition: filter var(--theme-transition-ms) var(--theme-transition-easing);
 }
 
 #webcamVideo {
@@ -89,6 +94,7 @@ html, body {
     z-index: 10;
     background: rgba(5, 10, 25, 0.92);
     backdrop-filter: blur(6px);
+    transition: background-color var(--theme-transition-ms) var(--theme-transition-easing);
 }
 
 .overlay-content {
@@ -100,6 +106,20 @@ html, body {
     box-shadow: 0 0 40px rgba(0, 229, 255, 0.15);
     max-width: 560px;
     width: 90vw;
+    transition: background-color var(--item-transition-ms) var(--theme-transition-easing),
+                border-color var(--item-transition-ms) var(--theme-transition-easing),
+                color var(--item-transition-ms) var(--theme-transition-easing),
+                box-shadow var(--item-transition-ms) var(--theme-transition-easing);
+}
+
+#settingsScreen button,
+#settingsScreen select,
+#settingsScreen input,
+#hud .hud-value {
+    transition: background-color var(--item-transition-ms) var(--theme-transition-easing),
+                border-color var(--item-transition-ms) var(--theme-transition-easing),
+                color var(--item-transition-ms) var(--theme-transition-easing),
+                box-shadow var(--item-transition-ms) var(--theme-transition-easing);
 }
 
 /* ── Loading screen ───────────────────────── */
@@ -488,17 +508,25 @@ html, body {
 #cameraPreview,
 #settingsCameraOverlay {
     filter: var(--theme-canvas-filter);
-    transition: filter 90ms linear;
+    transition: filter var(--theme-transition-ms) var(--theme-transition-easing);
 }
 
 #hud,
 #healthBar,
 #keyboardHint,
 #menuGazeReticle,
-#aiAssistantPanel,
+#aiAssistantPanel {
+    filter: var(--theme-ui-filter);
+    transition: filter var(--theme-transition-ms) var(--theme-transition-easing);
+}
+
 .overlay-content {
     filter: var(--theme-ui-filter);
-    transition: filter 90ms linear;
+    transition: filter var(--theme-transition-ms) var(--theme-transition-easing),
+                background-color var(--item-transition-ms) var(--theme-transition-easing),
+                border-color var(--item-transition-ms) var(--theme-transition-easing),
+                color var(--item-transition-ms) var(--theme-transition-easing),
+                box-shadow var(--item-transition-ms) var(--theme-transition-easing);
 }
 
 /* ── Health / Lives bar ───────────────────── */

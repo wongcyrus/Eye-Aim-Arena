@@ -209,6 +209,16 @@
                     </select>
                     <p class="settings-hint">Switches global game palette for CVI accessibility. Can also be toggled externally via window.toggleGameTheme(themeId).</p>
                 </div>
+                <div class="settings-group">
+                    <label for="themeTransitionMsSlider">Background Transition Speed: <span id="themeTransitionMsLabel">220ms</span></label>
+                    <input type="range" id="themeTransitionMsSlider" min="80" max="420" step="20" value="220">
+                    <p class="settings-hint">Controls how quickly background/filter transitions animate when changing the visual contrast theme.</p>
+                </div>
+                <div class="settings-group">
+                    <label for="itemTransitionMsSlider">Item Color Transition Speed: <span id="itemTransitionMsLabel">180ms</span></label>
+                    <input type="range" id="itemTransitionMsSlider" min="0" max="400" step="20" value="180">
+                    <p class="settings-hint">Controls UI item color transition smoothing (buttons, panels, HUD). Set to 0ms for instant color changes.</p>
+                </div>
                 <div class="settings-group settings-toggles">
                     <label for="invertXCheckbox"><input type="checkbox" id="invertXCheckbox"> Invert left / right</label>
                     <label for="invertYCheckbox"><input type="checkbox" id="invertYCheckbox"> Invert up / down</label>

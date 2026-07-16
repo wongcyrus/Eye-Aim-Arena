@@ -210,6 +210,10 @@ Access the **⚙️ Settings** panel on the main menu to customize the tracking 
   `bubbles`, `emojis`, `stars`.
 - **Visual Contrast Theme** (`gameThemeSelect`):  
   Default / high-contrast black-white / high-contrast blue-green.
+- **Background Transition Speed** (`themeTransitionMsSlider`):  
+  80–420 ms. Controls how quickly theme background/filter transitions animate.
+- **Item Color Transition Speed** (`itemTransitionMsSlider`):  
+  0–400 ms. Controls smoothing speed for UI item color transitions (buttons, panels, HUD accents).
 - **Invert left-right** (`invertXCheckbox`) and **Invert up-down** (`invertYCheckbox`):  
   Flips axis mapping for calibration/tracking alignment.
 
