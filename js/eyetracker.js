@@ -24,6 +24,11 @@ const WASM_URL   = `${VISION_CDN}/wasm`;
 const MODEL_URL  =
     'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
+function _clampConfidence(value, fallback) {
+    if (!Number.isFinite(value)) return fallback;
+    return Math.min(0.95, Math.max(0.1, value));
+}
+
 export class EyeTracker {
     constructor() {
         this.faceLandmarker = null;
@@ -49,6 +54,11 @@ export class EyeTracker {
         this.smoothingAlpha    = 0.18;   // EMA weight (higher = more responsive)
         this.EAR_THRESHOLD     = 0.18;   // below this = blink
         this.BLINK_DEBOUNCE_MS = 450;    // minimum ms between registered blinks
+        this.confidenceThresholds = {
+            minFaceDetectionConfidence: 0.5,
+            minFacePresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
+        };
 
         /** @type {Array<function():void>} */
         this._blinkCallbacks = [];
@@ -58,7 +68,13 @@ export class EyeTracker {
      * Asynchronously load MediaPipe Face Landmarker via CDN.
      * @param {function(string):void} [onProgress]
      */
-    async init(onProgress) {
+    async init(onProgress, options = {}) {
+        this.confidenceThresholds = {
+            minFaceDetectionConfidence: _clampConfidence(options.minFaceDetectionConfidence, 0.5),
+            minFacePresenceConfidence: _clampConfidence(options.minFacePresenceConfidence, 0.5),
+            minTrackingConfidence: _clampConfidence(options.minTrackingConfidence, 0.5),
+        };
+
         onProgress?.('Importing MediaPipe Tasks Vision…');
 
         // Dynamic import of ES-module bundle from CDN
@@ -77,9 +93,9 @@ export class EyeTracker {
             },
             runningMode: 'VIDEO',
             numFaces: 1,
-            minFaceDetectionConfidence: 0.5,
-            minFacePresenceConfidence:  0.5,
-            minTrackingConfidence:      0.5,
+            minFaceDetectionConfidence: this.confidenceThresholds.minFaceDetectionConfidence,
+            minFacePresenceConfidence:  this.confidenceThresholds.minFacePresenceConfidence,
+            minTrackingConfidence:      this.confidenceThresholds.minTrackingConfidence,
             outputFaceBlendshapes:               false,
             outputFacialTransformationMatrixes:  false,
         });

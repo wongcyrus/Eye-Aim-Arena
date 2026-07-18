@@ -115,6 +115,19 @@
                     <p class="settings-hint">Select which camera to use for tracking.</p>
                 </div>
                 <div class="settings-group">
+                    <label for="mpDetectConfSlider">MediaPipe Detection Confidence: <span id="mpDetectConfLabel">0.50</span></label>
+                    <input type="range" id="mpDetectConfSlider" min="0.10" max="0.95" step="0.01" value="0.50">
+                </div>
+                <div class="settings-group">
+                    <label for="mpPresenceConfSlider">MediaPipe Presence Confidence: <span id="mpPresenceConfLabel">0.50</span></label>
+                    <input type="range" id="mpPresenceConfSlider" min="0.10" max="0.95" step="0.01" value="0.50">
+                </div>
+                <div class="settings-group">
+                    <label for="mpTrackingConfSlider">MediaPipe Tracking Confidence: <span id="mpTrackingConfLabel">0.50</span></label>
+                    <input type="range" id="mpTrackingConfSlider" min="0.10" max="0.95" step="0.01" value="0.50">
+                    <p class="settings-hint">Lower values can reduce face-loss when looking down, but too low may increase jitter.</p>
+                </div>
+                <div class="settings-group">
                     <label for="aimAssistSelect">Aim Assist (Hitbox Buffer)</label>
                     <select id="aimAssistSelect">
                         <option value="high">High Assist (Highly Recommended)</option>
@@ -145,12 +158,10 @@
                 </div>
                 <div class="settings-group">
                     <label for="calibrationPointsSelect">Calibration Quality (Number of Points)</label>
-                    <select id="calibrationPointsSelect">
+                    <select id="calibrationPointsSelect" disabled>
                         <option value="9">Standard (9-Point Grid - High Accuracy)</option>
-                        <option value="5">Medium (5-Point Cross - Balanced)</option>
-                        <option value="3">Quick (3-Point Triangle - Low Fatigue)</option>
                     </select>
-                    <p class="settings-hint">Reduces the number of targets during calibration. 3-point calibration is highly recommended for children who get tired easily or have highly restricted head/eye movements.</p>
+                    <p class="settings-hint">Fixed to 9-point calibration for full-screen coverage and better lower-screen tracking.</p>
                 </div>
                 <div class="settings-group">
                     <label for="gazeSmoothingSelect">Eye-Tracking Smoothing (Tremor Filter)</label>

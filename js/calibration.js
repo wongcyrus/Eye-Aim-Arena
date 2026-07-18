@@ -109,34 +109,14 @@ export class CalibrationSystem {
 
         // Dynamically generate points based on current settings
         const margin = parseFloat(window.game?.settings?.safeAreaMargin || '0.09');
-        const calPointsMode = parseInt(window.game?.settings?.calibrationPoints || '9');
-
-        if (calPointsMode === 3) {
-            // Triangle layout to avoid collinearity and singularity issues in the affine solver
-            this.points = [
-                { x: 0.5, y: 0.5 },                  // Center
-                { x: margin, y: 0.5 - 0.15 },        // Left, slightly up
-                { x: 1 - margin, y: 0.5 + 0.15 }     // Right, slightly down
-            ];
-        } else if (calPointsMode === 5) {
-            // Cross shape layout
-            this.points = [
-                { x: 0.5, y: 0.5 },                  // Center
-                { x: margin, y: 0.5 },               // Left
-                { x: 1 - margin, y: 0.5 },           // Right
-                { x: 0.5, y: margin },               // Top
-                { x: 0.5, y: 1 - margin }            // Bottom
-            ];
-        } else {
-            // Standard 9-Point Grid
-            this.points = [];
-            for (let row = 0; row < 3; row++) {
-                for (let col = 0; col < 3; col++) {
-                    this.points.push({
-                        x: margin + (col / 2) * (1 - 2 * margin),
-                        y: margin + (row / 2) * (1 - 2 * margin),
-                    });
-                }
+        // Standard 9-Point Grid (locked for best full-screen coverage).
+        this.points = [];
+        for (let row = 0; row < 3; row++) {
+            for (let col = 0; col < 3; col++) {
+                this.points.push({
+                    x: margin + (col / 2) * (1 - 2 * margin),
+                    y: margin + (row / 2) * (1 - 2 * margin),
+                });
             }
         }
 
@@ -149,9 +129,7 @@ export class CalibrationSystem {
         }
 
         if (window.game && window.game._speak) {
-            const calPointsMode = parseInt(window.game?.settings?.calibrationPoints || '9');
-            const modeText = calPointsMode === 3 ? "Quick 3 point" : (calPointsMode === 5 ? "Medium 5 point" : "Standard 9 point");
-            window.game._speak(`Let's calibrate with ${modeText} mode. Look at the yellow star in the center.`);
+            window.game._speak("Let's calibrate with Standard 9 point mode. Look at the yellow star in the center.");
         }
     }
 
@@ -226,15 +204,7 @@ export class CalibrationSystem {
                     const praises = ["Good", "Nice", "Keep holding", "Perfect", "Great", "Excellent", "Well done", "Almost there"];
                     const praise = praises[this._pointIdx % praises.length];
                     
-                    const calPointsMode = parseInt(window.game?.settings?.calibrationPoints || '9');
-                    let nextDesc = "next target";
-                    if (calPointsMode === 3) {
-                        nextDesc = POINT_DESCRIPTIONS_3[this._pointIdx] || "next target";
-                    } else if (calPointsMode === 5) {
-                        nextDesc = POINT_DESCRIPTIONS_5[this._pointIdx] || "next target";
-                    } else {
-                        nextDesc = POINT_DESCRIPTIONS_9[this._pointIdx] || "next target";
-                    }
+                    const nextDesc = POINT_DESCRIPTIONS_9[this._pointIdx] || "next target";
                     window.game._speak(praise + `. Now look at the yellow star in the ${nextDesc}.`);
                 }
                 this._phase      = 'countdown';

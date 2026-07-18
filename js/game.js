@@ -2085,7 +2085,11 @@ class Game {
             delete window.createMediapipeSolutionsWasm;
             delete window.createMediapipeSolutionsPackedAssets;
         } catch (e) {}
-        await this.tracker.init(onProgress);
+        await this.tracker.init(onProgress, {
+            minFaceDetectionConfidence: this.settings.minFaceDetectionConfidence,
+            minFacePresenceConfidence: this.settings.minFacePresenceConfidence,
+            minTrackingConfidence: this.settings.minTrackingConfidence,
+        });
         this.tracker.onBlink(() => this._shoot());
         this._mediaPipeInitialized = true;
     }
@@ -2290,6 +2294,9 @@ class Game {
             voiceGuidance: true,
             voiceLanguage: 'zh-HK',
             calibrationPoints: '9',
+            minFaceDetectionConfidence: 0.5,
+            minFacePresenceConfidence: 0.5,
+            minTrackingConfidence: 0.5,
             gazeDwellMs: 2000,
             roundDurationSec: 60,
             gracePeriodSec: 5,
@@ -2316,6 +2323,10 @@ class Game {
 
     _loadSettings() {
         const defaults = this._defaultSettings();
+        const clampConfidence = (value, fallback) => {
+            if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+            return Math.min(0.95, Math.max(0.1, value));
+        };
         try {
             const raw = localStorage.getItem(LS_SETTINGS);
             if (!raw) return defaults;
@@ -2334,7 +2345,10 @@ class Game {
                 targetTheme: ['bubbles', 'emojis', 'stars'].includes(parsed.targetTheme) ? parsed.targetTheme : defaults.targetTheme,
                 voiceGuidance: parsed.voiceGuidance !== undefined ? Boolean(parsed.voiceGuidance) : defaults.voiceGuidance,
                 voiceLanguage: ['en', 'zh-HK', 'zh-CN'].includes(parsed.voiceLanguage) ? parsed.voiceLanguage : defaults.voiceLanguage,
-                calibrationPoints: ['9', '5', '3'].includes(parsed.calibrationPoints) ? parsed.calibrationPoints : defaults.calibrationPoints,
+                calibrationPoints: '9',
+                minFaceDetectionConfidence: clampConfidence(parsed.minFaceDetectionConfidence, defaults.minFaceDetectionConfidence),
+                minFacePresenceConfidence: clampConfidence(parsed.minFacePresenceConfidence, defaults.minFacePresenceConfidence),
+                minTrackingConfidence: clampConfidence(parsed.minTrackingConfidence, defaults.minTrackingConfidence),
                 gazeDwellMs: (typeof parsed.gazeDwellMs === 'number') ? Math.min(4000, Math.max(1000, parsed.gazeDwellMs)) : defaults.gazeDwellMs,
                 roundDurationSec: (typeof parsed.roundDurationSec === 'number') ? Math.min(300, Math.max(30, parsed.roundDurationSec)) : defaults.roundDurationSec,
                 gracePeriodSec: (typeof parsed.gracePeriodSec === 'number') ? Math.min(15, Math.max(0, parsed.gracePeriodSec)) : defaults.gracePeriodSec,
@@ -3430,7 +3444,22 @@ ${scenario}`;
         if (voiceLanguageEl) voiceLanguageEl.value = this.settings.voiceLanguage || 'zh-HK';
 
         const calibrationPointsEl = document.getElementById('calibrationPointsSelect');
-        if (calibrationPointsEl) calibrationPointsEl.value = this.settings.calibrationPoints || '9';
+        if (calibrationPointsEl) {
+            calibrationPointsEl.value = '9';
+            calibrationPointsEl.disabled = true;
+        }
+        const mpDetectConfEl = document.getElementById('mpDetectConfSlider');
+        const mpPresenceConfEl = document.getElementById('mpPresenceConfSlider');
+        const mpTrackingConfEl = document.getElementById('mpTrackingConfSlider');
+        const mpDetectConfLabel = document.getElementById('mpDetectConfLabel');
+        const mpPresenceConfLabel = document.getElementById('mpPresenceConfLabel');
+        const mpTrackingConfLabel = document.getElementById('mpTrackingConfLabel');
+        if (mpDetectConfEl) mpDetectConfEl.value = String(this.settings.minFaceDetectionConfidence ?? 0.5);
+        if (mpPresenceConfEl) mpPresenceConfEl.value = String(this.settings.minFacePresenceConfidence ?? 0.5);
+        if (mpTrackingConfEl) mpTrackingConfEl.value = String(this.settings.minTrackingConfidence ?? 0.5);
+        if (mpDetectConfLabel) mpDetectConfLabel.textContent = (this.settings.minFaceDetectionConfidence ?? 0.5).toFixed(2);
+        if (mpPresenceConfLabel) mpPresenceConfLabel.textContent = (this.settings.minFacePresenceConfidence ?? 0.5).toFixed(2);
+        if (mpTrackingConfLabel) mpTrackingConfLabel.textContent = (this.settings.minTrackingConfidence ?? 0.5).toFixed(2);
 
         // ── New settings controls ────────────────────────────────────
         // Custom dwell time slider
@@ -3969,6 +3998,9 @@ ${scenario}`;
             const voiceGuidanceEl = document.getElementById('voiceGuidanceCheckbox');
             const voiceLanguageEl = document.getElementById('voiceLanguageSelect');
             const calibrationPointsEl = document.getElementById('calibrationPointsSelect');
+            const mpDetectConfEl = document.getElementById('mpDetectConfSlider');
+            const mpPresenceConfEl = document.getElementById('mpPresenceConfSlider');
+            const mpTrackingConfEl = document.getElementById('mpTrackingConfSlider');
             const aiCoachEl = document.getElementById('aiCoachCheckbox');
             const aiSystemPromptEl = document.getElementById('aiSystemPrompt');
             const aiModelSelectEl = document.getElementById('aiModelSelect');
@@ -3979,7 +4011,7 @@ ${scenario}`;
             const aiTopPEl = document.getElementById('aiTopPInput');
             const aiTopKEl = document.getElementById('aiTopKInput');
             const aiThinkingEl = document.getElementById('aiThinkingCheckbox');
-            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !gameThemeEl || !themeTransitionMsEl || !itemTransitionMsEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !aiCoachEl || !aiSystemPromptEl || !aiModelSelectEl || !aiContextLengthEl || !aiMaxGenEl || !aiSamplerEl || !aiTempEl || !aiTopPEl || !aiTopKEl || !aiThinkingEl) {
+            if (!invertXEl || !invertYEl || !cameraSelectEl || !trackingModeEl || !aimAssistEl || !triggerModeEl || !gazeSmoothingEl || !safeAreaMarginEl || !targetScaleEl || !gazeSensitivityEl || !targetThemeEl || !gameThemeEl || !themeTransitionMsEl || !itemTransitionMsEl || !voiceGuidanceEl || !calibrationPointsEl || !voiceLanguageEl || !mpDetectConfEl || !mpPresenceConfEl || !mpTrackingConfEl || !aiCoachEl || !aiSystemPromptEl || !aiModelSelectEl || !aiContextLengthEl || !aiMaxGenEl || !aiSamplerEl || !aiTempEl || !aiTopPEl || !aiTopKEl || !aiThinkingEl) {
                 this._showError('Settings controls unavailable.', 'Some settings controls are missing from the page. Please reload and try again.');
                 return;
             }
@@ -4000,7 +4032,19 @@ ${scenario}`;
             const itemTransitionMs = Math.min(400, Math.max(0, parseInt(itemTransitionMsEl.value, 10) || 180));
             const voiceGuidance = voiceGuidanceEl.checked;
             const voiceLanguage = voiceLanguageEl.value;
-            const calibrationPoints = calibrationPointsEl.value;
+            const calibrationPoints = '9';
+            const parsedDetectConfidence = parseFloat(mpDetectConfEl.value);
+            const parsedPresenceConfidence = parseFloat(mpPresenceConfEl.value);
+            const parsedTrackingConfidence = parseFloat(mpTrackingConfEl.value);
+            const minFaceDetectionConfidence = Number.isFinite(parsedDetectConfidence)
+                ? Math.min(0.95, Math.max(0.1, parsedDetectConfidence))
+                : 0.5;
+            const minFacePresenceConfidence = Number.isFinite(parsedPresenceConfidence)
+                ? Math.min(0.95, Math.max(0.1, parsedPresenceConfidence))
+                : 0.5;
+            const minTrackingConfidence = Number.isFinite(parsedTrackingConfidence)
+                ? Math.min(0.95, Math.max(0.1, parsedTrackingConfidence))
+                : 0.5;
             const aiCoach = aiCoachEl.checked;
             const aiSystemPrompt = aiSystemPromptEl.value;
             const aiModelPath = aiModelSelectEl.value;
@@ -4049,6 +4093,13 @@ ${scenario}`;
                 this.settings.voiceGuidance = voiceGuidance;
                 this.settings.voiceLanguage = voiceLanguage;
                 this.settings.calibrationPoints = calibrationPoints;
+                const confidenceChanged =
+                    this.settings.minFaceDetectionConfidence !== minFaceDetectionConfidence ||
+                    this.settings.minFacePresenceConfidence !== minFacePresenceConfidence ||
+                    this.settings.minTrackingConfidence !== minTrackingConfidence;
+                this.settings.minFaceDetectionConfidence = minFaceDetectionConfidence;
+                this.settings.minFacePresenceConfidence = minFacePresenceConfidence;
+                this.settings.minTrackingConfidence = minTrackingConfidence;
                 this.settings.aiCoach = aiCoach;
                 this.settings.aiSystemPrompt = aiSystemPrompt;
                 this.settings.aiModelPath = aiModelPath;
@@ -4078,6 +4129,10 @@ ${scenario}`;
                 await this._disposeAiPromptSession();
                 this._saveSettings();
                 this._updateGazeAlpha();
+                if (confidenceChanged && this.settings.trackingMode === 'mediapipe' && this._mediaPipeInitialized) {
+                    await this.tracker.close();
+                    this._mediaPipeInitialized = false;
+                }
                 await this._updateTrackingMode();
                 this._closeSettings(false);
             } catch (err) {
@@ -4127,6 +4182,9 @@ ${scenario}`;
                 this._applyVisualTransitionSettings();
             },
         );
+        bindRangeValueLabel('mpDetectConfSlider', 'mpDetectConfLabel', (val) => Math.min(0.95, Math.max(0.1, val)).toFixed(2));
+        bindRangeValueLabel('mpPresenceConfSlider', 'mpPresenceConfLabel', (val) => Math.min(0.95, Math.max(0.1, val)).toFixed(2));
+        bindRangeValueLabel('mpTrackingConfSlider', 'mpTrackingConfLabel', (val) => Math.min(0.95, Math.max(0.1, val)).toFixed(2));
         bindRangeValueLabel('gazeDwellSlider', 'dwellTimeLabel', (val) => _formatSeconds(Math.floor(val)));
         bindRangeValueLabel('roundDurationSlider', 'roundDurationLabel', (val) => `${Math.floor(val)}s`);
         bindRangeValueLabel('gracePeriodSlider', 'gracePeriodLabel', (val) => `${Math.floor(val)}s`);

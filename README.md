@@ -186,6 +186,8 @@ Access the **⚙️ Settings** panel on the main menu to customize the tracking 
   `MediaPipe` (iris/head hybrid) or `WebGazer` (screen gaze prediction).
 - **Webcam** (`cameraSelect`):  
   Select the active camera device.
+- **MediaPipe Confidence Thresholds** (`mpDetectConfSlider`, `mpPresenceConfSlider`, `mpTrackingConfSlider`):  
+  Tune detection/presence/tracking confidence (0.10–0.95) to reduce face-loss when looking toward lower screen regions.
 - **Aim Assist** (`aimAssistSelect`):  
   Hitbox expansion level: `high`, `normal`, or `off`.
 
@@ -197,7 +199,7 @@ Access the **⚙️ Settings** panel on the main menu to customize the tracking 
 
 ### Rehabilitation & Accessibility
 - **Calibration Quality** (`calibrationPointsSelect`):  
-  9-point / 5-point / 3-point calibration.
+  Fixed 9-point calibration for full-screen accuracy.
 - **Eye-Tracking Smoothing** (`gazeSmoothingSelect`):  
   `normal`, `high`, `heavy` tremor filtering.
 - **Movement Sensitivity** (`gazeSensitivitySelect`):  
